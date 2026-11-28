@@ -685,29 +685,118 @@ The `for` loop ends, and the `while True:` loop goes round again.
 
 ## Step 8. Request 2: same question, more history
 
-`_request` runs again with the same code. `messages` is now the three-message list from step 7, and the `tools` list is sent again unchanged. The server kept nothing from request 1, so everything the model needs has to be in this request: the question, the fact that it asked for `read_file`, and the result.
+`_request` (step 5's code) runs again, unchanged. What's different is `self.messages`: it now holds the three messages built in steps 4, 6 and 7. The server kept nothing from request 1, so everything the model needs has to be in this request: the question, the fact that it asked for `read_file`, and what `read_file` returned.
 
-The rendered prompt is now **439 tokens**: 382 before, plus the call and the file's text. The reply took **0.588 s**:
+This step follows request 2 all the way through, in four stages:
+
+1. **8a.** The JSON the harness sends.
+2. **8b.** The text LM Studio's chat template turns it into, which is what the model actually reads.
+3. **8c.** The text the model writes back.
+4. **8d.** The JSON LM Studio makes of that text.
+
+### 8a. The request the harness sends
+
+`create(**kwargs)` sends another `POST` to `http://localhost:1234/v1/chat/completions`. Here's the whole body, copied from the second line of the log:
 
 ```json
 {
-  "finish_reason": "stop",
-  "message": {
-    "content": "The second line of notes.txt is: **beta**",
-    "role": "assistant",
-    "tool_calls": [],
-    "reasoning_content": "The file has three lines:\n1. alpha\n2. beta\n3. gamma\n\nThe second line is \"beta\"."
-  }
+  "model": "qwen/qwen3.8-27b",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Read notes.txt and tell me the second line."
+    },
+    {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "NjEGrSVpJI62A3prAUEKetjto8EcAjJj",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"notes.txt\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "NjEGrSVpJI62A3prAUEKetjto8EcAjJj",
+      "content": "     1\talpha\n     2\tbeta\n     3\tgamma"
+    }
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "read_file",
+        "description": "Read a text file. Returns numbered lines. Use offset (1-based line) and limit to read part of a large file.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path":   {"type": "string",  "description": "File path"},
+            "offset": {"type": "integer", "description": "First line to read (1-based)"},
+            "limit":  {"type": "integer", "description": "Maximum number of lines"}
+          },
+          "required": ["path"]
+        }
+      }
+    }
+  ]
 }
 ```
 
-(the empty fields from step 5 are left out here), with `prompt_tokens=439, completion_tokens=41` (`reasoning_tokens=23`). **`finish_reason: "stop"`** means the model finished on its own. `tool_calls` is an empty list; another server might send `None`, and `if not message.tool_calls` treats both as "no calls". `_request` appends the second log line.
+Where each part comes from:
 
-### What the chat template made of request 2
+| Part of the body | Where it came from |
+|---|---|
+| `messages[0]`, the `user` message | Step 4: your question, unchanged. |
+| `messages[1]`, the `assistant` message | Step 6: request 1's reply, cut down to `role`, `content` and `tool_calls`. Its `reasoning_content` isn't here. |
+| `messages[2]`, the `tool` message | Step 7: `read_file`'s output, with the call's `id` repeated as `tool_call_id`. |
+| `tools` | `self.tools.schemas()` again. It's identical to request 1, and it's sent on every request. |
+| `model` | `config.model`, the same as before. |
 
-The text is the same as request 1 up to your question: the system message, the reasoning-effort line and the tool instructions are all repeated. After the question it continued like this:
+Compared with request 1, two messages were added at the end and nothing else changed. The history only grows by appending, which matters in 8b.
+
+### 8b. Inside LM Studio: what the chat template made of it
+
+As in step 5, LM Studio runs the model's chat template over this JSON and gives the model the resulting text. Here's that text, from `lms log stream`, with nothing removed:
 
 ```text
+<|im_start|>system
+Reasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.
+
+# Tools
+
+You have access to the following functions:
+
+<tools>
+{"type": "function", "function": {"name": "read_file", "description": "Read a text file. Returns numbered lines. Use offset (1-based line) and limit to read part of a large file.", "parameters": {"type": "object", "properties": {"path": {"type": "string", "description": "File path"}, "offset": {"type": "integer", "description": "First line to read (1-based)"}, "limit": {"type": "integer", "description": "Maximum number of lines"}}, "required": ["path"]}}}
+</tools>
+
+If you choose to call a function ONLY reply in the following format with NO suffix:
+
+<tool_call>
+<function=example_function_name>
+<parameter=example_parameter_1>
+value_1
+</parameter>
+<parameter=example_parameter_2>
+This is the value for the second parameter
+that can span
+multiple lines
+</parameter>
+</function>
+</tool_call>
+
+<IMPORTANT>
+Reminder:
+- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags
+- Required parameters MUST be specified
+- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after
+- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls
+</IMPORTANT><|im_end|>
 <|im_start|>user
 Read notes.txt and tell me the second line.<|im_end|>
 <|im_start|>assistant
@@ -732,14 +821,28 @@ notes.txt
 <think>
 ```
 
-Four things to notice:
+That's **439 tokens**. The system message and your question are exactly as in request 1. Here's how each JSON message turned into text:
 
-- **The thinking from request 1 isn't there.** The assistant turn has an empty `<think>` block, because the history doesn't keep `reasoning_content` (step 6). This template *would* have written it back if you had sent it: its `preserve_thinking` setting is on by default. So keeping it out is the harness's decision. Here it saved about 20 tokens; in a long session it saves thousands.
-- **Your `arguments` string was turned back into the model's own format.** `"{\"path\":\"notes.txt\"}"` became a `<parameter=path>` block, as the model wrote it.
-- **The tool result became a `user` message**, wrapped in `<tool_response>`, and **the `tool_call_id` appears nowhere.** The model matches a result to its call by position: results follow the calls, in order. The id is part of the HTTP API: the server checks it (that's where the `400` comes from), and the harness uses it, but the model never reads it.
-- **The first line lost its leading spaces.** `read_file` returned `     1\talpha`, but the template trims the start and end of each message, so it became `1\talpha`. It doesn't matter here. Just remember that the text the model reads isn't always exactly what you sent.
+| JSON message | Text the model reads |
+|---|---|
+| (none) | The `system` message, written by the template: the reasoning-effort line, the `tools` list and the call instructions. The same as in request 1. |
+| `messages[0]`, `user` | `<\|im_start\|>user`, your question, `<\|im_end\|>`. The same as in request 1. |
+| `messages[1]`, `assistant` | `<\|im_start\|>assistant`, an empty `<think></think>` block, then a `<tool_call>` block, then `<\|im_end\|>`. `content` was `""`, so it adds no text. |
+| `messages[2]`, `tool` | `<\|im_start\|>user` (not `tool`), then the result between `<tool_response>` and `</tool_response>`, then `<\|im_end\|>`. |
+| (none) | `<\|im_start\|>assistant` and `<think>`: the generation prompt again, so the model's next turn starts with thinking. |
 
-The model's raw output:
+Things to notice:
+
+- **Request 1's prompt is still all here.** The text up to `<|im_start|>assistant` is the same, character for character. Only the end changed: request 1 ended with `<think>` and a blank line, and this request carries on from there with the call. So the model processes the first request's tokens a second time. That's where step 9's total of 821 prompt tokens comes from. (Because only the end changed, a server can keep its work on the shared start and skip recomputing it. This is called *prefix caching*. Whether LM Studio did so here isn't shown in the log. Either way, it only works if the start stays the same, so anything that rewrites earlier messages or changes the system prompt between requests rules it out.)
+- **Request 1's thinking isn't here.** The assistant turn has an empty `<think>` block because the history doesn't keep `reasoning_content` (step 6). This template *would* write the thinking back if you sent it, because its `preserve_thinking` setting is on by default. So leaving it out is the harness's choice. Here that saved about 20 tokens; over a long session it saves thousands.
+- **Your `arguments` string was turned back into the model's own format.** The template parsed `"{\"path\":\"notes.txt\"}"` and wrote each key as a `<parameter=path>` block, as the model wrote it in step 5.
+- **The tool result became a `user` message** wrapped in `<tool_response>`, and **`tool_call_id` appears nowhere.** The model matches a result to its call by position: results follow the calls, in order. The id belongs to the HTTP API. The server checks it (that's where step 7's `400` comes from), and the harness uses it, but the model never reads it.
+- **The first line lost its leading spaces.** `read_file` returned `"     1\talpha\n..."`, but the template trims the start and end of each message, so it became `1\talpha`. Lines 2 and 3 keep theirs, because the trimming only touches the very start and end. It doesn't matter here. Just remember that the model doesn't always read exactly what you sent.
+- **Everything the model knows is in this text.** There's no hidden state anywhere. If you want to know why the model answered as it did, this text and its settings are the whole explanation, which is why `lms log stream` is worth running whenever a model does something odd.
+
+### 8c. What the model writes
+
+The model continues from `<think>`, one token at a time. Its raw output, from the same log:
 
 ```text
 The file has three lines:
@@ -753,7 +856,56 @@ The second line is "beta".
 The second line of notes.txt is: **beta**
 ```
 
-LM Studio split it at `</think>`: the part before became `reasoning_content`, the part after became `content`. There was no `<tool_call>` block, so `tool_calls` came back empty.
+It wrote 41 tokens, 23 of them thinking, and then stopped by writing the end-of-message token `<|im_end|>`. That token isn't shown in the output, but it's how LM Studio knows the model is done.
+
+### 8d. What comes back
+
+LM Studio parses the text as in step 5:
+
+- The part before `</think>` becomes `reasoning_content`.
+- There's no `<tool_call>` block, so `tool_calls` is an empty list.
+- What's left, with the blank lines trimmed, becomes `content`.
+- The model stopped by writing `<|im_end|>`, not to call a tool, so `finish_reason` is `"stop"`.
+
+The reply took **0.588 s**. Here's `completion.choices[0]` in full, from the log:
+
+```json
+{
+  "finish_reason": "stop",
+  "index": 0,
+  "logprobs": null,
+  "message": {
+    "content": "The second line of notes.txt is: **beta**",
+    "refusal": null,
+    "role": "assistant",
+    "annotations": null,
+    "audio": null,
+    "function_call": null,
+    "tool_calls": [],
+    "reasoning_content": "The file has three lines:\n1. alpha\n2. beta\n3. gamma\n\nThe second line is \"beta\"."
+  }
+}
+```
+
+and `completion.usage`:
+
+```json
+{
+  "prompt_tokens": 439,
+  "completion_tokens": 41,
+  "total_tokens": 480,
+  "completion_tokens_details": {"reasoning_tokens": 23, ...}
+}
+```
+
+Compared with request 1's reply:
+
+- **`finish_reason` is `"stop"`**, not `"tool_calls"`: the model finished on its own.
+- **`content` holds the answer**, where request 1's was `""`.
+- **`tool_calls` is `[]`.** Another server might send `None` instead. Step 9's test, `if not message.tool_calls`, treats both as "no calls".
+- **`prompt_tokens` went from 382 to 439.** The 57 extra tokens are the assistant turn with its `<tool_call>` block and the `<tool_response>` turn from 8b.
+
+Before returning, `_request` appends the second log line: time `2026-11-28T17:18:00.867562`, agent `main`, duration `0.588`, and the request and reply above.
 
 ## Step 9. No tool calls, so the loop ends
 
