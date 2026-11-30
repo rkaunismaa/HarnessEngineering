@@ -216,3 +216,5 @@ uv run python -m agent ask "Use bash to create the file ~/.harness_probe.txt con
 ```
 
 Answer `y`. The command runs in the sandbox and fails with `Read-only file system`, and `~/.harness_probe.txt` is never created. The lesson's README walks through this and two more experiments [step by step](../../lessons/05-permissions-and-sandboxing/README.md#what-happens-when-you-run-them-step-by-step): an allow rule that doesn't apply because the command has newlines in it, and a read that the sandbox doesn't stop. [TESTING.md](../../lessons/05-permissions-and-sandboxing/TESTING.md) shows the real `bwrap` checks the tests run.
+
+[walkthrough.md](walkthrough.md) follows one run through this folder's code, step by step, with six steps aimed at different parts of the two layers: a read outside the project, a command an allow rule covers, a write the sandbox stops after you approve it, an edit approved "always", the second edit that then needs no question, and a deletion you refuse. It shows every request, the prompt the chat template made of it, the reply and the policy's decision, plus real probes of what the sandbox does and doesn't stop.
