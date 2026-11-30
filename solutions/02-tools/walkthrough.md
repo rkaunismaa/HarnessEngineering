@@ -72,6 +72,53 @@ This question shows how much that matters. Five more runs on 2026-11-30 (A to E 
 
 Only C used the same tools in the same order as this page, and even it ran `python` where the page ran `python3`. Runs A and E run `calc.py` in the very first reply, alongside the search. That's as sensible as checking first with `list_files`: the question names the file, so the model can guess where it is. All five answers were correct.
 
+#### Temperature and seed
+
+Both settings act at the same moment: each time the model is about to write its next token. The model doesn't choose the token itself. It gives a probability to every possible next token, and the server picks one. As an example, here are made-up numbers for the point in request 1 where the model has written its `search` call and is choosing its next tool:
+
+| Next tool | Probability |
+|---|---|
+| `list_files` | 0.55 |
+| `bash` | 0.35 |
+| `search` | 0.10 |
+
+Picking a token is two separate steps, and each setting controls one of them.
+
+**Temperature changes the probabilities.** Before anything is picked, each probability is raised to the power 1/T and the results are scaled to add up to 1 again:
+
+| Temperature | `list_files` | `bash` | `search` | Effect |
+|---|---|---|---|---|
+| 2.0 | 0.45 | 0.36 | 0.19 | flatter: unlikely choices win more often |
+| 1.0 | 0.55 | 0.35 | 0.10 | the model's own numbers |
+| 0.5 | 0.70 | 0.28 | 0.02 | sharper: the favourite wins more often |
+| 0 | 1 | 0 | 0 | the favourite always wins |
+
+At any temperature above 0 there's still a random pick, just a fairer or less fair one. At 0 there's nothing left to pick.
+
+**The seed fixes the random pick.** With the probabilities set, the server draws a random number between 0 and 1:
+
+- below 0.55: `list_files`
+- 0.55 to 0.90: `bash`
+- above 0.90: `search`
+
+The random numbers come from a generator, and the seed is that generator's starting point. Without a seed, the generator starts somewhere different each run, so the draws differ. With `seed=42` it produces the same numbers in the same order every time. The draws are still spread out like random ones, so the probabilities still decide the outcome on average. They just repeat exactly from run to run.
+
+Think of a loaded die. **Temperature** sets how heavily it's loaded toward the favourite (at 0, the favourite is on every face). **The seed** decides the rolls: fix it, and you get the same rolls every time.
+
+| Setting | Random? | Repeatable? | Which path |
+|---|---|---|---|
+| neither (runs A to E, and this page) | yes | no | a different path each run |
+| `temperature=0` | no | yes | the single most likely path |
+| `seed=42` | yes | yes | one particular path, the same every run |
+| `seed=43` | yes | yes | a different path, also the same every run |
+
+Two things are easy to miss:
+
+1. **The seed only repeats a run if nothing else changes.** The draws land on whatever probabilities are in front of them. Change the prompt, a tool description, the temperature, the model or LM Studio's version, and the same draws can give different picks. Then every later token differs too. Seed 42 is a repeatable run for one exact setup, not a fixed answer.
+2. **At temperature 0 the seed has no effect**, because the favourite always wins and there's nothing left to draw.
+
+#### Making your own runs repeatable
+
 To make your own runs repeatable, set one of the sampling options `config.py` already reads:
 
 ```
@@ -79,7 +126,7 @@ AGENT_TEMPERATURE=0 uv run python -m agent ask "..." --root /tmp/scratch2   # al
 AGENT_SEED=42 uv run python -m agent ask "..." --root /tmp/scratch2         # random, but the same draws each time
 ```
 
-These are separate runs from A to E above: five more with `AGENT_TEMPERATURE=0`, then five with `AGENT_SEED=42`. The five runs with each setting were identical to each other, down to the reasoning text. Neither one reproduces this page, though. The page's run used the default sampling, and nothing records the random draws. Both settings gave search + list_files, then three `read_file` calls, then `bash`, each with its own wording. Qwen advises against temperature 0 when the model thinks before answering, because it can make the model repeat itself, so a seed is the gentler choice for long runs. Leave both unset when you want to know how a harness does in general (lesson 11): a fixed run repeated five times is still one run.
+These are separate runs from A to E above: five more with `AGENT_TEMPERATURE=0`, then five with `AGENT_SEED=42`. The five runs with each setting were identical to each other, down to the reasoning text. Neither one reproduces this page, though. The page's run used the default sampling, and nothing records the random draws. Both settings gave search + list_files, then three `read_file` calls, then `bash`, each with its own wording: temperature 0 gave the single most likely path, and seed 42 gave a randomly drawn path, repeated exactly. Qwen advises against temperature 0 when the model thinks before answering, because it can make the model repeat itself, so a seed is the gentler choice for long runs. Leave both unset when you want to know how a harness does in general (lesson 11): a fixed run repeated five times is still one run.
 
 To check your code against this page, compare **request 1**, not the route. Request 1 is built only from your code and the question, so with this solution's code it matches step 4a exactly, down to the 847 prompt tokens. If you wrote your own tool descriptions, the count differs by however long yours are. From request 2 on, the history holds the model's own replies, so differences there come from sampling, not from your code.
 
@@ -1966,4 +2013,7 @@ These are the terms new in this walkthrough. The [lesson 1 walkthrough](../01-th
 | **process group** | A set of processes that can be signalled together. `bash` puts each command in its own, so a timeout kills the command and everything it started. |
 | **pipe** | The channel a program's output flows through to the harness. If nobody reads it, it fills up and the program stops until someone does; that's why a thread drains it. |
 | **`confirm_bash`** | The function the `bash` tool calls with the command text before running it. `True` runs it, `False` declines. `ask` passes one that asks you. |
+| **sampling** | How the server turns the model's probabilities for the next token into one chosen token. With no settings in the request, LM Studio uses its own defaults, and the choice is random. |
+| **temperature** | A sampling setting that reshapes the probabilities before the pick: below 1 favours the likeliest tokens, above 1 evens them out, 0 always takes the likeliest. Set with `AGENT_TEMPERATURE`. |
+| **seed** | The starting point of the random-number generator the server picks tokens with. The same seed with the same request, model and server gives the same draws, so the same reply. Set with `AGENT_SEED`. |
 | **read-only tool** | A tool that can't change anything (`read_file`, `list_files`, `search`). Marked with `read_only=True` now; lesson 5's permission rules use it. |
