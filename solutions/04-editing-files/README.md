@@ -135,3 +135,5 @@ uv run python -m agent log
 ```
 
 The reference run read `calc.py`, then made one `edit_file` call with `old_string: "total"`, `new_string: "add_up"` and `replace_all: true`, and got `Edited calc.py (3 replacements).`. The lesson's README walks through that run [step by step](../../lessons/04-editing-files/README.md#what-happens-when-you-run-it-step-by-step), including the tracker's state, and a second run where the file changed between the read and the edit. [TESTING.md](../../lessons/04-editing-files/TESTING.md) explains each test.
+
+[walkthrough.md](walkthrough.md) follows one run through this folder's code, step by step: a rename with `edit_file`, an edit refused because the file changed after the model read it, and a new file from `write_file`. It shows every request, the prompt the chat template made of it, the reply, and the tracker's state at each step, plus real results for every `edit_file` and `write_file` check.
