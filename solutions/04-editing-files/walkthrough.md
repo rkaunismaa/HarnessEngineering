@@ -44,6 +44,14 @@ To watch what LM Studio turns each request into, run `lms log stream -s model --
 
 **From this lesson on, the agent changes files.** `edit_file` and `write_file` don't ask before writing; only `bash` does, until lesson 5. Always point `--root` at a throwaway copy.
 
+### Why your run may differ from this page
+
+`config.sampling()` returns `{}` (step 2), so the requests carry no `temperature` and no `seed`, and LM Studio samples with its own defaults. At each step the model gives every possible next token a probability, and the server draws one at random. The same request can get a different reply, and once one reply differs, every later request differs too. The [lesson 2 walkthrough](../02-tools/walkthrough.md#why-your-run-may-take-a-different-route) shows five runs of one question taking five different routes. Timing matters here too: the first edit is refused only if `calc.py` changes between the read and the edit, as described above.
+
+To make your own runs repeatable, put `AGENT_TEMPERATURE=0` (always the most likely token) or `AGENT_SEED=42` (random, but the same draws each time) in front of the command. Neither recreates this page's run, which used the default sampling.
+
+To check your code against this page, compare **request 1**, not the route. It's built only from your code and the question, so with this solution's code it matches step 4a exactly, down to its 1154 prompt tokens. Later requests hold the model's own replies, so they can differ even when your code is right.
+
 ## The code at a glance
 
 Eleven files, about 870 lines, plus an `agent/__init__.py` that holds only a docstring.

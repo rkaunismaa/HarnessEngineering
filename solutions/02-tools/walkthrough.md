@@ -55,6 +55,34 @@ lms log stream -s model --filter input,output
 
 **Read every command before you answer `y`.** From this lesson on, the model can ask to run shell commands, and until lesson 5 they run with your permissions and nothing else in the way. That's why `--root` points at a throwaway copy.
 
+### Why your run may take a different route
+
+The harness asks for no particular sampling. `config.sampling()` is `{}` (step 2), so the request carries no `temperature` and no `seed`, and LM Studio uses its own defaults. At each step the model gives every possible next token a probability, and the server draws one at random. When two plans are both reasonable, that draw decides which one the model writes. Once one reply differs, the next request is a different conversation, so runs drift further apart as they go.
+
+This question shows how much that matters. Five more runs on 2026-11-30, with this lesson's code, sent byte-identical first requests and took five different routes:
+
+| Run | Request 1 | Request 2 | Request 3 | Request 4 |
+|---|---|---|---|---|
+| this page (2026-11-28) | search + list_files(`**/calc.py`) | read_file ×2 | bash(`python3 calc.py`) | answer |
+| A | search + bash(`python calc.py`) | read_file ×2 | answer | |
+| B | search + list_files(`**/calc.py`) | read_file ×3 | bash(`python calc.py`) | answer |
+| C | search + list_files(`**/calc.py`) | read_file ×2 | bash(`python calc.py`) | answer |
+| D | search + search(`^`, glob `calc.py`) | bash(`python calc.py`) | answer | |
+| E | search + bash(`python calc.py`) | read_file ×1 | answer | |
+
+Only C used the same tools in the same order as this page, and even it ran `python` where the page ran `python3`. Runs A and E run `calc.py` in the very first reply, alongside the search. That's as sensible as checking first with `list_files`: the question names the file, so the model can guess where it is. All five answers were correct.
+
+To make your own runs repeatable, set one of the sampling options `config.py` already reads:
+
+```
+AGENT_TEMPERATURE=0 uv run python -m agent ask "..." --root /tmp/scratch2   # always the most likely token
+AGENT_SEED=42 uv run python -m agent ask "..." --root /tmp/scratch2         # random, but the same draws each time
+```
+
+Five runs with each setting were identical to each other, down to the reasoning text. Neither one reproduces this page, though. The page's run used the default sampling, and nothing records the random draws. Both settings gave search + list_files, then three `read_file` calls, then `bash`, each with its own wording. Qwen advises against temperature 0 when the model thinks before answering, because it can make the model repeat itself, so a seed is the gentler choice for long runs. Leave both unset when you want to know how a harness does in general (lesson 11): a fixed run repeated five times is still one run.
+
+To check your code against this page, compare **request 1**, not the route. Request 1 is built only from your code and the question, so with this solution's code it matches step 4a exactly, down to the 847 prompt tokens. If you wrote your own tool descriptions, the count differs by however long yours are. From request 2 on, the history holds the model's own replies, so differences there come from sampling, not from your code.
+
 ## The code at a glance
 
 Eleven files, about 670 lines, plus an `agent/__init__.py` that holds only a docstring.
@@ -1907,7 +1935,7 @@ Every one of these is a string the model can read and act on. None of them ends 
 - **The run seems to hang after you answered `y`:** the command is still running. Wait for its timeout (30 s unless the model chose another), or press Ctrl+C, which ends the whole `ask` with a traceback in this version. The command itself runs in its own session, so the Ctrl+C doesn't reach it, and it carries on until it finishes. A command ending in `&` keeps the call open until the background job ends. Answer `n` to those.
 - **The model sends arguments that aren't valid JSON, or a parameter a tool doesn't have:** `dispatch` raises and the run ends with a traceback, as in lesson 1. Lesson 3 fixes this.
 - **A tool's answer looks wrong:** read the call and the result in the log before blaming the model. The lesson's "Break it" section describes a real case where the tool, not the model, was wrong.
-- **The model takes a different route from this page:** that's normal. It may skip `list_files`, read fewer files, or not run `calc.py` at all. The shape (requests, tool calls, results, a final answer) is the same.
+- **The model takes a different route from this page:** that's normal. It may skip `list_files`, read fewer files, or not run `calc.py` at all. The shape (requests, tool calls, results, a final answer) is the same. [Why your run may take a different route](#why-your-run-may-take-a-different-route) explains why, and how to make your own runs repeatable.
 
 ## What this version deliberately leaves out
 

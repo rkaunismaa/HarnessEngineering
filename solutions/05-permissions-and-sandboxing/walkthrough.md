@@ -51,6 +51,14 @@ The project is lesson 2's fixture (`app/`, `calc.py`, `notes.txt`). `/tmp/outsid
 
 The sandbox needs **bubblewrap**: the course README's prerequisites show how to install it and check that it works. Without it, `ask` prints a warning and runs `bash` commands unsandboxed. To watch the prompts LM Studio renders, run `lms log stream -s model --filter input,output` in a second terminal first. Afterwards, check that `~/.harness_probe.txt` doesn't exist, and delete `/tmp/outside5.txt`.
 
+### Why your run may differ from this page
+
+`config.sampling()` returns `{}` (step 2), so the requests carry no `temperature` and no `seed`, and LM Studio samples with its own defaults. At each step the model gives every possible next token a probability, and the server draws one at random. The same request can get a different reply, and once one reply differs, every later request differs too. The [lesson 2 walkthrough](../02-tools/walkthrough.md#why-your-run-may-take-a-different-route) shows five runs of one question taking five different routes. Your own answers change the route as well: this page answered `y`, `a` and `n` at particular prompts, and a different answer gives the model a different result to work from.
+
+To make your own runs repeatable, put `AGENT_TEMPERATURE=0` (always the most likely token) or `AGENT_SEED=42` (random, but the same draws each time) in front of the command. Neither recreates this page's run, which used the default sampling.
+
+To check your code against this page, compare **request 1**, not the route. It's built only from your code and the question, so with this solution's code it matches step 4a exactly, down to its 1247 prompt tokens. Later requests hold the model's own replies, so they can differ even when your code is right.
+
 ## The code at a glance
 
 Thirteen files, about 1,150 lines, plus an `agent/__init__.py` that holds only a docstring.

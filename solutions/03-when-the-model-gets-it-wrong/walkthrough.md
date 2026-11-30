@@ -38,6 +38,14 @@ To watch what LM Studio turns each request into, run this in a second terminal f
 lms log stream -s model --filter input,output
 ```
 
+### Why your run may differ from this page
+
+`config.sampling()` returns `{}` (step 2), so the requests carry no `temperature` and no `seed`, and LM Studio samples with its own defaults. At each step the model gives every possible next token a probability, and the server draws one at random. The same request can get a different reply, and once one reply differs, every later request differs too. The [lesson 2 walkthrough](../02-tools/walkthrough.md#why-your-run-may-take-a-different-route) shows five runs of one question taking five different routes. This question tells the model exactly which calls to make, but it can still group them differently, for example spreading the three `read_file` calls over separate replies.
+
+To make your own runs repeatable, put `AGENT_TEMPERATURE=0` (always the most likely token) or `AGENT_SEED=42` (random, but the same draws each time) in front of the command. Neither recreates this page's run, which used the default sampling.
+
+To check your code against this page, compare **request 1**, not the route. It's built only from your code and the question, so with this solution's code it matches step 4a exactly, down to its 881 prompt tokens. Later requests hold the model's own replies, so they can differ even when your code is right.
+
 ## The code at a glance
 
 Eleven files, about 740 lines, plus an `agent/__init__.py` that holds only a docstring.
@@ -1302,7 +1310,7 @@ The last two come from the tools themselves, as in lesson 2. The two before them
 - **The third identical call ran:** check that the guard compares against the previous call across replies, not only within one, and that it refuses at `>= LOOP_THRESHOLD`.
 - **Exit status 0 with an empty answer:** `_ask` printed `final_text` without checking `stop_reason` first.
 - **You're trying to see the validation errors live and can't:** that's expected with LM Studio (see the previous section). Use the lesson's tests, or call `dispatch` directly as above.
-- **The model takes a different route:** that's normal. It may combine the calls differently, or retry `list_files` with a relative pattern. Look for the error results in the `.jsonl` file and what the next call changed.
+- **The model takes a different route:** that's normal. It may combine the calls differently, or retry `list_files` with a relative pattern. Look for the error results in the `.jsonl` file and what the next call changed. [Why your run may differ from this page](#why-your-run-may-differ-from-this-page) explains why runs vary.
 
 ## What this version deliberately leaves out
 

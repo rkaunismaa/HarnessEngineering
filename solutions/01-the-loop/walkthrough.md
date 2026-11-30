@@ -8,7 +8,7 @@ uv run python -m agent ask "Read notes.txt and tell me the second line." --root 
 
 It assumes the lesson 1 reference solution (this folder's `agent/` package) is the `agent/` package being run. At each step it shows the code that runs, explains why that code is written the way it is, and shows what the program's state is afterwards. It combines the lesson's [step-by-step walkthrough](../../lessons/01-the-loop/README.md#what-happens-when-you-run-ask-step-by-step) with this folder's [file-by-file explanation](README.md) into one story.
 
-Every request, reply, id, token count and timing below comes from one real run on 2026-11-28, against `qwen/qwen3.8-27b` in LM Studio. The rendered prompts and the model's raw output come from the same run, captured with `lms log stream`. Your own run will have a different tool-call id, slightly different wording and different timings, but the same shape.
+Every request, reply, id, token count and timing below comes from one real run on 2026-11-28, against `qwen/qwen3.8-27b` in LM Studio. The rendered prompts and the model's raw output come from the same run, captured with `lms log stream`. Your own run will have a different tool-call id, slightly different wording and different timings, but the same shape. [Why your run may differ from this page](#why-your-run-may-differ-from-this-page) explains why.
 
 ## Running it yourself
 
@@ -28,6 +28,14 @@ To watch what LM Studio turns each request into, run this in a second terminal f
 ```
 lms log stream -s model --filter input,output
 ```
+
+### Why your run may differ from this page
+
+`config.sampling()` returns `{}` (step 3f), so the requests carry no `temperature` and no `seed`, and LM Studio samples with its own defaults. At each step the model gives every possible next token a probability, and the server draws one at random. The same request can get a different reply, and once one reply differs, every later request differs too. The [lesson 2 walkthrough](../02-tools/walkthrough.md#why-your-run-may-take-a-different-route) shows five runs of one question taking five different routes. Here the route is short, so most of the difference is in the wording and how long the model thinks, but the calls can change too.
+
+To make your own runs repeatable, put `AGENT_TEMPERATURE=0` (always the most likely token) or `AGENT_SEED=42` (random, but the same draws each time) in front of the command. Neither recreates this page's run, which used the default sampling.
+
+To check your code against this page, compare **request 1**, not the route. It's built only from your code and the question, so with this solution's code it matches step 5 exactly, down to its 382 prompt tokens. Later requests hold the model's own replies, so they can differ even when your code is right.
 
 ## The code at a glance
 
