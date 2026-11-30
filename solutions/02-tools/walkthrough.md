@@ -59,7 +59,7 @@ lms log stream -s model --filter input,output
 
 The harness asks for no particular sampling. `config.sampling()` is `{}` (step 2), so the request carries no `temperature` and no `seed`, and LM Studio uses its own defaults. At each step the model gives every possible next token a probability, and the server draws one at random. When two plans are both reasonable, that draw decides which one the model writes. Once one reply differs, the next request is a different conversation, so runs drift further apart as they go.
 
-This question shows how much that matters. Five more runs on 2026-11-30, with this lesson's code, sent byte-identical first requests and took five different routes:
+This question shows how much that matters. Five more runs on 2026-11-30 (A to E below) used this lesson's code with the same default sampling as the page: no `AGENT_TEMPERATURE`, no `AGENT_SEED`, so no `temperature` or `seed` in the request. They sent byte-identical first requests and took five different routes:
 
 | Run | Request 1 | Request 2 | Request 3 | Request 4 |
 |---|---|---|---|---|
@@ -79,7 +79,7 @@ AGENT_TEMPERATURE=0 uv run python -m agent ask "..." --root /tmp/scratch2   # al
 AGENT_SEED=42 uv run python -m agent ask "..." --root /tmp/scratch2         # random, but the same draws each time
 ```
 
-Five runs with each setting were identical to each other, down to the reasoning text. Neither one reproduces this page, though. The page's run used the default sampling, and nothing records the random draws. Both settings gave search + list_files, then three `read_file` calls, then `bash`, each with its own wording. Qwen advises against temperature 0 when the model thinks before answering, because it can make the model repeat itself, so a seed is the gentler choice for long runs. Leave both unset when you want to know how a harness does in general (lesson 11): a fixed run repeated five times is still one run.
+These are separate runs from A to E above: five more with `AGENT_TEMPERATURE=0`, then five with `AGENT_SEED=42`. The five runs with each setting were identical to each other, down to the reasoning text. Neither one reproduces this page, though. The page's run used the default sampling, and nothing records the random draws. Both settings gave search + list_files, then three `read_file` calls, then `bash`, each with its own wording. Qwen advises against temperature 0 when the model thinks before answering, because it can make the model repeat itself, so a seed is the gentler choice for long runs. Leave both unset when you want to know how a harness does in general (lesson 11): a fixed run repeated five times is still one run.
 
 To check your code against this page, compare **request 1**, not the route. Request 1 is built only from your code and the question, so with this solution's code it matches step 4a exactly, down to the 847 prompt tokens. If you wrote your own tool descriptions, the count differs by however long yours are. From request 2 on, the history holds the model's own replies, so differences there come from sampling, not from your code.
 
