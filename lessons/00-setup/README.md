@@ -113,6 +113,43 @@ No code changes: switching is two or three settings, then a check that the new m
    - If the model's page gives sampling settings, set them with `AGENT_TEMPERATURE` and `AGENT_TOP_P`. Otherwise the server's defaults apply.
 5. **To compare models, measure.** One run of each tells you little. Lesson 11's `eval` runs the same task many times: change only the model, and compare the success rate, turns, tokens and seconds.
 
+### The same model on Ollama
+
+Switching servers is also only settings. On 2026-11-30, the 27B was pulled into Ollama 0.40.19 as `qwen3.8:27b` and lesson 1's solution was run against it with:
+
+```
+AGENT_BASE_URL=http://localhost:11434/v1 AGENT_MODEL=qwen3.8:27b AGENT_CONTEXT_WINDOW=16384 AGENT_API_KEY=ollama
+```
+
+`smoke`, lesson 1's tests (live test included) and three `ask "Read notes.txt and tell me the second line."` runs all passed, each run in two requests. The differences are in what the model reads, what comes back, and the server's defaults.
+
+**What the model reads.** LM Studio renders the prompt with the Jinja chat template stored in the model file. Ollama ignores that template and uses its own built-in code instead (`ollama show qwen3.8:27b` lists `renderer qwen3.8` and `parser qwen3.5`). For this model the result is almost the same text, with two differences:
+
+- **No "Reasoning effort is set to xhigh..." line** at the top of the system message. Ollama's default thinking level for this model is `medium`, which adds no line. That line is the whole difference in size: lesson 1's two requests were 343 and 400 prompt tokens on Ollama, against 382 and 439 on LM Studio. A lower thinking level can mean less thinking on harder tasks.
+- **Ollama re-encodes your tool schemas** instead of copying them, so `"required"` comes before `"properties"`. The content is the same.
+
+The tool-call format, the `<tool_response>` turns and the empty `<think>` blocks were identical. Ollama has no `lms log stream`. To see the rendered prompt, send the same request to Ollama's own `/api/chat` endpoint with `"_debug_render_only": true` (tool-call `arguments` as objects, not strings): the reply's `_debug_info.rendered_template` is the text, and its length matched what the server's debug log recorded for the real requests.
+
+**What comes back.**
+
+| | LM Studio | Ollama |
+|---|---|---|
+| The model's thinking | `reasoning_content` | `reasoning` |
+| Reasoning token count | `completion_tokens_details.reasoning_tokens` | not reported |
+| Prompt tokens reused from the previous request | not reported | `prompt_tokens_details.cached_tokens` (339 of request 2's 400) |
+| Tool-call `id` | 32 random characters | short, such as `call_c2zlv7ha`, plus an `index` field |
+| `tool_calls` on a final answer | `[]` | `null` |
+| A model name it doesn't have | answers with the loaded model | `404` (see "Break it") |
+
+The harness copes with all of it: `message_to_dict` drops the thinking either way, and lesson 1's `if not message.tool_calls` treats `null` and `[]` alike. The visible difference is that `agent log` prints no `reasoning:` lines, because it looks for `reasoning_content`. The thinking is still in the `.jsonl` file, under `reasoning`.
+
+**The server's defaults.**
+
+- **Context window:** Ollama sets it itself, from `OLLAMA_CONTEXT_LENGTH` or a default. On the machine used here it was 16384, half of LM Studio's 32768. Check the `CONTEXT` column of `ollama ps` while the model is loaded, and set `AGENT_CONTEXT_WINDOW` to match (or raise the server's setting).
+- **Sampling:** Ollama applies the model's own defaults (`ollama show` lists them: temperature 1, top_k 20, top_p 0.95 for this model). LM Studio's need not be the same. Set `AGENT_TEMPERATURE` and `AGENT_TOP_P` when comparing servers.
+- **Unloading:** Ollama unloads a model after about five idle minutes. The next request reloads it: the first request after a pause took 49.9 s here, against 0.4-0.8 s once loaded (LM Studio: 0.59 s).
+- **GPU memory:** both servers can hold a model at once, and two copies of the 27B don't fit on one 24 GB card. Unload one first (`ollama stop qwen3.8:27b`, or `lms unload`).
+
 ## Extras
 
 - Support `AGENT_*` values in a `.env` file.
