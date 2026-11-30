@@ -136,3 +136,5 @@ AGENT_BASE_URL=http://localhost:1/v1 uv run python -m agent ask "anything" --roo
 ```
 
 The first command asks for a file that doesn't exist: watch the model read `Error: file not found: ...` and look elsewhere. The second points at a port nothing listens on, and prints `Model request failed: Connection error.` with exit status 1. The lesson's README walks through both [step by step](../../lessons/03-when-the-model-gets-it-wrong/README.md#what-happens-when-you-run-it-step-by-step), and its "Break it" section shows the guards against the 4B model. [TESTING.md](../../lessons/03-when-the-model-gets-it-wrong/TESTING.md) shows each guard firing against scripted replies.
+
+[walkthrough.md](walkthrough.md) follows one run through this folder's code, step by step, in which a tool raises and the loop guard refuses a call. It shows every request, the prompt the chat template made of it, and the reply. It also shows a dead server, a `400` and a `max_turns` stop, and what happened when the 27B was asked to make the calls `validate_args` exists to catch: LM Studio corrected them before they arrived.
