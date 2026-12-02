@@ -15,7 +15,7 @@ It assumes the lesson 2 reference solution (this folder's `agent/` package) is t
 
 Every request, reply, id, token count and timing below comes from one real run on 2026-11-28, against `qwen/qwen3.8-27b` in LM Studio. The rendered prompts and the model's raw output come from the same run, captured with `lms log stream`. Your own run will differ: different ids and wording, and possibly a different route to the answer. The model chooses its own tool calls, and a run on the same question can use fewer requests or more.
 
-This page builds on the [lesson 1 walkthrough](../01-the-loop/walkthrough.md). Lesson 2 doesn't change the loop at all, so the parts that work exactly as in lesson 1 (starting Python, `argparse`, the config, the client, the log) are summarised here with a link back. The new parts are the four tools, the output cap and the "Run this command?" question, and they're shown in full. This run is also the first where the model asks for **two tools in one reply**.
+This page builds on the [lesson 1 walkthrough](../01-the-loop/walkthrough.md). Lesson 2 doesn't change the loop at all, so the parts that work exactly as in lesson 1 (starting Python, `argparse`, the config, the client, the log) are summarised here with a link back. The new parts are the four tools, the output cap (a limit on how long a tool result sent to the model can be) and the "Run this command?" question, and they're shown in full. This run is also the first where the model asks for **two tools in one reply**.
 
 ## Running it yourself
 
@@ -639,7 +639,7 @@ self.messages == [
 
 ## Step 5. The harness runs `search`, then `list_files`
 
-The `for tc in message.tool_calls:` loop takes the calls **one at a time, in order**. Each goes through `_run_tool_call` (unchanged) to `dispatch`, which is where lesson 2's output cap lives:
+The `for tc in message.tool_calls:` loop takes the calls **one at a time, in order**. Each goes through `_run_tool_call` (unchanged) to `dispatch`, which is where lesson 2's **output cap** lives. A cap is an upper limit: no tool result sent to the model is longer than 20,000 characters. A shorter result goes through unchanged. A longer one keeps its first 10,000 and last 10,000 characters, with a marker in place of the middle saying how much was removed. Every result stays in the history and is sent again with every later request, so without a cap one huge result (a `cat` of a 2 MB log, say) would fill the context window.
 
 ```python
 # agent/tools/registry.py
@@ -673,7 +673,7 @@ The only change from lesson 1 is the last line: every tool's result now goes thr
 - **The marker says how much was cut.** The model knows the result is incomplete and roughly by how much, so it can ask for a smaller piece.
 - **20,000 characters** is roughly 5,000 tokens: enough for a useful file or test run, small enough that several fit in a 32K window. Every result is sent again with every later request, so one huge result would cost its size over and over.
 
-Nothing in this run came close to the cap. "What the caps and errors look like" near the end shows a result that hit it.
+Nothing in this run came close to the cap: the five results were 161, 7, 114, 69 and 19 characters long, so `truncate` passed each one through unchanged. "What the caps and errors look like" near the end shows a result that hit it.
 
 ### 5a. `search({"pattern": "compute_invoice_total"})`
 
