@@ -276,7 +276,29 @@ The registry ends up as `{"read_file": ..., "list_files": ..., "search": ..., "b
 
 ### 2b. What each tool tells the model
 
-Each `make_*` function returns a `Tool`. As in lesson 1, a tool is two halves in one dataclass: what the model sees (`name`, `description`, `parameters`) and what the harness runs (`fn`). Here's the half the model sees for the three new tools. `read_file`'s is unchanged from lesson 1.
+Each `make_*` function returns a `Tool`. As in lesson 1, a tool is two halves in one dataclass: what the model sees (`name`, `description`, `parameters`) and what the harness runs (`fn`). Here's the half the model sees for all four, in the order they're registered.
+
+```python
+# agent/tools/files.py, make_read_file
+Tool(
+    name="read_file",
+    description="Read a text file. Returns numbered lines. Use offset (1-based line) "
+                "and limit to read part of a large file.",
+    parameters={
+        "type": "object",
+        "properties": {
+            "path": {"type": "string", "description": "File path"},
+            "offset": {"type": "integer", "description": "First line to read (1-based)"},
+            "limit": {"type": "integer", "description": "Maximum number of lines"},
+        },
+        "required": ["path"],
+    },
+    fn=read_file,
+    read_only=True,
+)
+```
+
+`read_file`'s half is unchanged from lesson 1, character for character. Only its `fn` changed, to refuse files that aren't text (step 7). Its description says what comes back ("numbered lines") and when to use the two optional parameters. It doesn't mention the default `limit` of 2000 lines, and the result doesn't say when a file was cut short: the line numbers just stop at 2000.
 
 ```python
 # agent/tools/files.py, make_list_files
