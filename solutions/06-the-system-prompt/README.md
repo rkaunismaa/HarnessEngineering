@@ -9,7 +9,7 @@ To run this solution without touching your own `agent/` folder, run commands fro
 | File | Lesson 5 | Lesson 6 | Status |
 |---|---|---|---|
 | `agent/prompt.py` | | 75 lines | **new**: builds the system prompt from parts |
-| `agent/__main__.py` | 110 lines | 113 lines | **changed**: `ask` passes the system prompt to the `Agent` |
+| `agent/__main__.py` | 117 lines | 120 lines | **changed**: `ask` passes the system prompt to the `Agent` |
 | everything else | | | unchanged |
 
 The smallest change in the course, in lines of code. `Agent` has accepted a `system` argument since lesson 1, and put it first in `self.messages`. Nothing passed one until now.
@@ -123,3 +123,5 @@ uv run python -c "from pathlib import Path; from agent.prompt import build_syste
 ```
 
 Then put an `AGENTS.md` with one sentence in a scratch project, run `ask` there, and find the `# Project instructions` section in the first request in the log. The lesson's README measures what the prompt costs and what changes the model's behaviour. [TESTING.md](../../lessons/06-the-system-prompt/TESTING.md) shows the full prompt the reference solution builds.
+
+[walkthrough.md](walkthrough.md) follows one run through this folder's code, step by step: a one-line request in a project whose `AGENTS.md` asks for docstrings, a dated change log and a closing word. It shows the prompt being built, every request, the text the chat template made of it and the reply, then compares five runs with the system prompt and five without.
