@@ -274,6 +274,22 @@ The registry ends up as `{"read_file": ..., "list_files": ..., "search": ..., "b
 - **`confirm_bash` is a real keyword argument**, replacing lesson 1's catch-all `**kwargs`. The `*` makes it keyword-only, so a call can't pass it by position by mistake.
 - **`None` means "don't ask".** The tests pass `lambda c: False` (decline everything) or `lambda c: True`. Only `__main__.py` knows how to ask a person, so the tools stay testable without a terminal.
 
+**Does the order matter?** Not to the Python code: `dispatch` looks tools up by name, so it finds `bash` wherever it was registered. The order does change the prompt, though, and a different prompt can shift the model's choices. To see whether it does here, this page's request 1 was sent again on 2026-12-03 with the tools in three different orders, once at temperature 0 and then with seeds 1 to 20:
+
+| First reply | Original order | Reversed | `bash` first |
+|---|---|---|---|
+| **Temperature 0** | search + list_files | search + list_files | search + list_files |
+| **20 seeds:** search + list_files | 13 | 13 | 11 |
+| search + bash | 2 | 5 | 5 |
+| anything else | 5 | 2 | 4 |
+
+At temperature 0, the tool calls were identical in all three orders, down to the arguments. With the seeds, `search + bash` came up more often in the two orders that list `bash` first, but 2 against 5 out of 20 could easily be chance. The test also covers only the first reply to one question, and a smaller model or a longer tool list could be more sensitive.
+
+Keeping the order **fixed** matters more than which order you pick:
+
+- **Repeatability.** A different order is a different prompt, so the same seed could give a different run.
+- **Speed.** The server can reuse its work on the part of a prompt that hasn't changed. The tools come near the start, so reordering them between requests would make it reprocess nearly everything.
+
 ### 2b. What each tool tells the model
 
 Each `make_*` function returns a `Tool`. As in lesson 1, a tool is two halves in one dataclass: what the model sees (`name`, `description`, `parameters`) and what the harness runs (`fn`). Here's the half the model sees for all four, in the order they're registered.
