@@ -1,6 +1,6 @@
 # How the lesson 7 tests work
 
-Against the reference solution: 29 passed, 1 skipped (the live test). The live test passes too with `--live` (1.3 s against the 27B). There are three test files: `test_stream.py`, `test_interrupt.py` and `test_chat.py`.
+Against the reference solution: 32 passed, 1 skipped (the live test). Without bubblewrap, one more is skipped. The live test passes too with `--live` (1.3 s against the 27B). There are three test files: `test_stream.py`, `test_interrupt.py` and `test_chat.py`.
 
 ```
 uv run pytest lessons/07-the-terminal
@@ -34,7 +34,7 @@ The test helpers come from:
 | Test file | Tests |
 |---|---|
 | `lessons/07-the-terminal/tests/test_chat.py` | 10 tests: `test_chat_streams_answer_and_shows_tool_call`, `test_chat_subcommand_is_parsed`, `test_ctrl_c_at_prompt_and_eof_quit`, `test_format_entry_handles_streamed_entries`, `test_interrupted_turn_returns_to_prompt`, `test_preview_collapses_long_output`, `test_preview_cuts_long_lines`, `test_preview_short_text_unchanged`, `test_reasoning_and_text_are_on_separate_lines`, `test_reasoning_toggle` |
-| `lessons/07-the-terminal/tests/test_interrupt.py` | 4 tests: `test_interrupt_during_stream_drops_partial`, `test_interrupt_during_stream_is_logged`, `test_interrupt_during_tool_repairs_history`, `test_interrupt_keeps_results_of_calls_that_finished` |
+| `lessons/07-the-terminal/tests/test_interrupt.py` | 6 tests: `test_interrupt_closes_the_stream`, `test_interrupt_during_stream_drops_partial`, `test_interrupt_during_stream_is_logged`, `test_interrupt_during_tool_repairs_history`, `test_interrupt_keeps_results_of_calls_that_finished`, `test_interrupt_stops_the_running_command` |
 | `lessons/07-the-terminal/tests/test_stream.py` | 15 tests: `test_accumulate_first_chunk_with_role_and_reasoning_together`, `test_accumulate_reasoning_events`, `test_accumulate_text`, `test_accumulate_tool_call_fragments`, `test_accumulate_two_tool_calls_interleaved_indexes`, `test_accumulate_usage_last_chunk`, `test_base_events_are_noops`, `test_events_fire_for_refused_calls`, `test_events_fire_for_tool_calls`, `test_live_stream_usage`, `test_nonstream_requests_have_no_stream_args`, `test_stream_agent_matches_nonstream`, `test_stream_request_carries_sampling`, `test_streamed_log_entry`, `test_streamed_text_reaches_events_live` |
 
 </details>
@@ -168,6 +168,8 @@ The other interrupt tests:
 - **`test_interrupt_keeps_results_of_calls_that_finished`**: Ctrl-C during `b` of `a, b, c`. `a` keeps its real result `ran a`; `b` and `c` get the interrupted message.
 - **`test_interrupt_during_stream_drops_partial`**: the scripted "reply" is a generator that yields four chunks, then raises `KeyboardInterrupt`. Afterwards the history is just the user message, with the half-received reply thrown away, and the next `run` works.
 - **`test_interrupt_during_stream_is_logged`**: the cut-off request is still in the log, with `"interrupted": true`.
+- **`test_interrupt_closes_the_stream`**: the scripted stream has a `close` method, as the real one does. It must have been called, or the server would go on generating.
+- **`test_interrupt_stops_the_running_command`** sends this process a real Ctrl-C (`SIGINT`) half a second into a `bash` command, waits until the command would have finished, and checks that its last step never happened. It runs with and without the sandbox.
 
 `client.script[0] = broken()` replaces the first scripted item with that generator. `FakeClient` returns a list item as an iterator, so a generator works the same way, and the generator decides exactly when the "Ctrl-C" happens.
 
@@ -211,6 +213,7 @@ The model produced 21 reasoning pieces and then the answer `pong` in one piece. 
 
 - **`test_stream_agent_matches_nonstream` fails:** print both `agent.messages` lists and compare. The usual difference is `content` being `""` in one and `None` in the other, or a missing `tool_calls` key.
 - **An interleaved-index test fails:** key the calls being assembled by `delta.tool_calls[i].index`, not by arrival order.
+- **`test_interrupt_stops_the_running_command` finds the file `finished`:** the command outlived the interrupt. Kill its process group in a `finally`.
 - **An interrupt test leaves an unanswered call:** catch `KeyboardInterrupt` around the tool loop, and answer every call that has no result yet.
 - **A chat test hangs:** your `chat_loop` reads input some way other than `read_input`.
 

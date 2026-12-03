@@ -27,7 +27,12 @@ Observed from LM Studio 0.4.27:
 
 ### After an interrupt
 
-Ctrl-C raises `KeyboardInterrupt` in your code, wherever it happens to be: mid-stream, mid-tool, or between the two. The history must be valid for the next request:
+Ctrl-C raises `KeyboardInterrupt` in your code, wherever it happens to be: mid-stream, mid-tool, or between the two. The work itself must stop, and the history must be valid for the next request. To stop the work:
+
+- **Close the stream.** The `openai` library leaves it open until garbage collection, and the server keeps generating until then.
+- **Kill the running command.** It's in its own process group, so your Ctrl-C doesn't reach it. `run_shell` has to kill it, however the wait ends (use `finally`).
+
+And for the history:
 
 - **Mid-stream.** The reply was never added to the history. Drop what arrived. (The text on screen stays on screen; the model will not see it.) The user's message is still in the history.
 - **Mid-tool.** The assistant message with its tool calls is already in the history, and some of its calls have results and some do not. Chat servers require every `tool_call_id` in an assistant message to be answered by a `tool` message before the next non-tool message. If one is missing, the next request is rejected or the chat template misbehaves, and the session is stuck with a poisoned history. So every call without a result gets `{"role": "tool", "tool_call_id": id, "content": "Error: interrupted by the user."}`. The model then also knows what happened.
@@ -39,11 +44,11 @@ Ctrl-C raises `KeyboardInterrupt` in your code, wherever it happens to be: mid-s
 
 ## What you'll build
 
-New: `agent/events.py`, `agent/stream.py`, `agent/cli.py`. Changed: `agent/loop.py`, `agent/log.py`, `agent/__main__.py`. Tests: `lessons/07-the-terminal/tests/`.
+New: `agent/events.py`, `agent/stream.py`, `agent/cli.py`. Changed: `agent/loop.py`, `agent/log.py`, `agent/__main__.py`, `agent/tools/shell.py`. Tests: `lessons/07-the-terminal/tests/`.
 
 **`AgentEvents`** (`events.py`): a base class whose methods do nothing: `on_text(delta: str)`, `on_reasoning(delta: str)`, `on_tool_call(name: str, arguments: str)`, `on_tool_result(name: str, result: str)`. `arguments` is the raw JSON string.
 
-**`accumulate(chunks, events) -> (message, usage, finish_reason)`** (`stream.py`): consume an iterable of `ChatCompletionChunk`. `message` has the shape `message_to_dict` produces (`role`, `content`, and `tool_calls` only when there are some; no reasoning). `content` is `None` when no text arrived. `usage` is a `Usage` or `None` if no chunk carried it. Tool calls are assembled by `index` and returned in index order. Call `on_text` / `on_reasoning` once per delta, as it arrives.
+**`accumulate(chunks, events) -> (message, usage, finish_reason)`** (`stream.py`): consume an iterable of `ChatCompletionChunk`. `message` has the shape `message_to_dict` produces (`role`, `content`, and `tool_calls` only when there are some; no reasoning). `content` is `None` when no text arrived. `usage` is a `Usage` or `None` if no chunk carried it. Tool calls are assembled by `index` and returned in index order. Call `on_text` / `on_reasoning` once per delta, as it arrives. Always close `chunks` at the end if it has a `close` method, even after an interrupt.
 
 **`Agent(..., events: AgentEvents | None = None, stream: bool = False)`**:
 
@@ -78,7 +83,7 @@ uv run python scripts/make_fixture.py nums /tmp/nums7
 uv run python -m agent chat --root /tmp/nums7
 ```
 
-Ask something that needs a tool, for example "read nums.txt and tell me the last line" (each `nums*.txt` there has 300 lines). What was seen with the 27B: the reasoning scrolls by dimmed first, then `> list_files {}` with a three-line preview and "(3 more lines)", then `> read_file {...}` with "... (297 more lines)", then the answer. Type `/reasoning` and ask again to hide the reasoning. Ask for a long essay and press Ctrl-C after a couple of seconds: you get `Interrupted.` and a fresh prompt, and the next question works. (Tested without a terminal by sending a real SIGINT two seconds into a live stream: `run` returned `interrupted`, the history held only the user message, and the following `run` returned "Hello.".) Whether the server stops generating when the client disconnects is up to the server; this was not checked.
+Ask something that needs a tool, for example "read nums.txt and tell me the last line" (each `nums*.txt` there has 300 lines). What was seen with the 27B: the reasoning scrolls by dimmed first, then `> list_files {}` with a three-line preview and "(3 more lines)", then `> read_file {...}` with "... (297 more lines)", then the answer. Type `/reasoning` and ask again to hide the reasoning. Ask for a long essay and press Ctrl-C after a couple of seconds: you get `Interrupted.` and a fresh prompt, and the next question works. (Tested without a terminal by sending a real SIGINT two seconds into a live stream: `run` returned `interrupted`, the history held only the user message, and the following `run` returned "Hello.".) LM Studio stops generating when the client closes the stream: the GPU was idle within a second. When the stream wasn't closed, it stayed busy for about 20 seconds after Ctrl-C.
 
 ## Break it
 

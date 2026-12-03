@@ -1,5 +1,15 @@
+import os
+import signal
+import threading
+import time
+
+import pytest
+
 from agent.loop import Agent
+from agent.sandbox import SandboxConfig, sandbox_available
+from agent.tools import make_default_tools
 from agent.tools.registry import Tool, ToolRegistry
+from agent.workspace import Workspace
 from openai.types.chat import ChatCompletionChunk
 from testing.fake_model import FakeClient, call, reply, to_chunks
 
@@ -101,3 +111,43 @@ def test_interrupt_during_stream_is_logged(tmp_path):
     [entry] = read_log(log.path)
     assert entry["response"]["interrupted"] is True
     assert entry["response"]["streamed"] is True
+
+
+def test_interrupt_closes_the_stream():
+    class Stream:
+        closed = False
+
+        def __iter__(self):
+            yield from to_chunks(reply(content="partial reply"), text_chunk_size=4)[:3]
+            raise KeyboardInterrupt
+
+        def close(self):
+            self.closed = True
+
+    tools, _ = make_tools()
+    stream = Stream()
+    client = FakeClient([[]])
+    client.script[0] = stream
+    assert Agent(client, "m", tools, stream=True).run("go").stop_reason == "interrupted"
+    assert stream.closed  # otherwise the server goes on generating
+
+
+@pytest.mark.parametrize("sandbox", [
+    None,
+    pytest.param(SandboxConfig(), marks=pytest.mark.skipif(
+        not sandbox_available(), reason="bubblewrap is not usable here")),
+], ids=["no sandbox", "sandbox"])
+def test_interrupt_stops_the_running_command(tmp_path, sandbox):
+    ws = Workspace(tmp_path, sandbox=sandbox)
+    client = FakeClient([reply(tool_calls=[
+        call("bash", {"command": "touch started; sleep 1.5; touch finished"})])])
+    ctrl_c = threading.Timer(0.5, os.kill, (os.getpid(), signal.SIGINT))
+    ctrl_c.start()
+    try:
+        result = Agent(client, "m", make_default_tools(ws)).run("go")
+    finally:
+        ctrl_c.cancel()
+    assert result.stop_reason == "interrupted"
+    time.sleep(1.5)  # long enough for the command to finish, if it is still running
+    assert (tmp_path / "started").exists()
+    assert not (tmp_path / "finished").exists()

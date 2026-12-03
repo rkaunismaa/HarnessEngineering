@@ -31,6 +31,7 @@ def accumulate(chunks: Iterable[ChatCompletionChunk],
 
     The message has the same shape ``message_to_dict`` produces. If the stream is cut short by
     ``KeyboardInterrupt``, the exception carries what arrived as ``exc.partial`` (a ``_Partial``).
+    The stream is always closed, which tells the server to stop generating.
     """
     state = _Partial()
     try:
@@ -62,4 +63,8 @@ def accumulate(chunks: Iterable[ChatCompletionChunk],
     except KeyboardInterrupt as exc:
         exc.partial = state  # type: ignore[attr-defined]
         raise
+    finally:
+        close = getattr(chunks, "close", None)  # a plain list or iterator has none
+        if close:
+            close()
     return state.message(), state.usage, state.finish_reason

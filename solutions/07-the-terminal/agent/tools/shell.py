@@ -44,14 +44,16 @@ def run_shell(ws: Workspace, command: str, timeout: int) -> tuple[int | None, st
         code: int | None = proc.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
         code = None
-    # Kill whatever is left in the command's process group: everything on timeout, and
-    # background jobs (`cmd &`) after a normal exit. (In the sandbox the pid namespace
-    # already took everything down with it, including processes that escaped the group.)
-    try:
-        os.killpg(proc.pid, signal.SIGKILL)
-    except (ProcessLookupError, PermissionError):
-        pass
-    proc.wait()
+    finally:
+        # Kill whatever is left in the command's process group: everything on timeout or
+        # Ctrl-C, and background jobs (`cmd &`) after a normal exit. (In the sandbox the pid
+        # namespace already took everything down with it, including processes that escaped
+        # the group.)
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+        proc.wait()
     # A process that left the group (setsid) can still hold the pipe open. Give the reader
     # a moment, then return what we have; never block on it (closing the pipe here would
     # wait for the reader). The daemon reader closes the pipe when it finally sees EOF.
