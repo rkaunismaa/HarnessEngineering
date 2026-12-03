@@ -8,7 +8,7 @@ To run this solution without touching your own `agent/` folder, run commands fro
 
 | File | Lesson 5 | Lesson 6 | Status |
 |---|---|---|---|
-| `agent/prompt.py` | | 75 lines | **new**: builds the system prompt from parts |
+| `agent/prompt.py` | | 83 lines | **new**: builds the system prompt from parts |
 | `agent/__main__.py` | 117 lines | 120 lines | **changed**: `ask` passes the system prompt to the `Agent` |
 | everything else | | | unchanged |
 
@@ -38,7 +38,7 @@ parts = [ROLE, TOOL_RULES, "\n".join([
     f"Working directory: {ws.root}",
     f"Platform: {sys.platform}",
     f"Date: {now:%Y-%m-%d}",
-    f"Git: {git_summary(ws.root)}",
+    f"Git: {git_summary(ws.root, ws.sandbox)}",
     f"Tools: {', '.join(tools.names())}",
 ])]
 found = load_project_instructions(ws.root)
@@ -79,10 +79,11 @@ The sections, in order:
 - **The tool names come from the registry**, not a hand-written list. If lesson 9 adds `todo_write`, the prompt mentions it without anyone editing it.
 - **`extra` is a hook for later lessons**, so they can add a section without changing this function's signature.
 
-**`git_summary(root)`** turns `git status --porcelain -b` into one line: `branch main, 2 changed file(s)`, or `not a git repository`, or `git not available`.
+**`git_summary(root, sandbox=None)`** turns `git status --porcelain -b` into one line: `branch main, 2 changed file(s)`, or `not a git repository`, or `git not available`.
 
 - **It never raises.** A missing `git`, a folder that isn't a repository, or a slow disk (`timeout=5`) all give a short line instead of a crash at start-up.
 - **`GIT_OPTIONAL_LOCKS=0`** stops `git status` from taking the repository's lock. Otherwise starting the agent could make a `git commit` you're running at the same moment fail.
+- **It runs in lesson 5's sandbox** when there is one. A repository's own `.git/config` can name programs for `git status` to run, and the agent can write to that file. Outside the sandbox, starting the agent could run them on your machine.
 - **It handles the awkward cases:** a new repository with no commits (`No commits yet on main`) and a detached `HEAD`.
 - **One line, not the whole status.** The model can run `git status` itself when it needs the detail. The prompt only says whether there's anything to look at.
 
@@ -91,6 +92,7 @@ The sections, in order:
 - **`AGENTS.md` first**, because it's the name several coding agents share. Claude Code's default is the other way round; swap the two names in `INSTRUCTION_FILES` to match it.
 - **Capped at `MAX_INSTRUCTIONS_CHARS` (10,000)** with lesson 2's `truncate`. Ten kilobytes is roughly 2,500 tokens, about 8% of a 32K window, before the first question.
 - **`errors="replace"`**, so a file with bad UTF-8 can't stop the agent starting.
+- **A link leading outside the project is ignored**, so it can't put some other file's text in the prompt.
 - **One file, no imports, no searching parent folders.** Simple enough to test completely. The lesson's README says what Claude Code does differently.
 - **The heading names the file** (`(from AGENTS.md)`), so you and the model can see where an instruction came from.
 

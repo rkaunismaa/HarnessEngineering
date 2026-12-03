@@ -6,6 +6,7 @@ import pytest
 
 from agent.prompt import (INSTRUCTION_FILES, MAX_INSTRUCTIONS_CHARS, build_system_prompt,
                           git_summary, load_project_instructions)
+from agent.sandbox import SandboxConfig, sandbox_available
 from agent.tools import make_default_tools
 from agent.workspace import Workspace
 
@@ -80,6 +81,22 @@ def test_instructions_truncated(tmp_path):
     assert "characters truncated" in text
 
 
+def test_instructions_link_outside_project_ignored(tmp_path):
+    (tmp_path / "secret.txt").write_text("private")
+    root = tmp_path / "project"
+    root.mkdir()
+    (root / "AGENTS.md").symlink_to(tmp_path / "secret.txt")
+    assert load_project_instructions(root) is None
+    (root / "CLAUDE.md").write_text("from claude")
+    assert load_project_instructions(root) == ("CLAUDE.md", "from claude")
+
+
+def test_instructions_link_inside_project_followed(tmp_path):
+    (tmp_path / "CLAUDE.md").write_text("shared rules")
+    (tmp_path / "AGENTS.md").symlink_to("CLAUDE.md")
+    assert load_project_instructions(tmp_path) == ("AGENTS.md", "shared rules")
+
+
 def test_extra_is_last(tmp_path):
     (tmp_path / "AGENTS.md").write_text("rules")
     assert build(tmp_path, extra="THE END").rstrip().endswith("THE END")
@@ -121,6 +138,41 @@ def test_git_summary_detached_head(tmp_path):
 def test_git_summary_without_git(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", str(tmp_path))
     assert git_summary(tmp_path) == "git not available"
+
+
+def repo_naming_a_program(tmp_path, setting):
+    """A repository whose own config names a program for `git status` to run. The program
+    writes a marker file outside the project. Returns (project folder, marker file)."""
+    root, marker = tmp_path / "project", tmp_path / "marker"
+    root.mkdir()
+    git(root, "init", "-b", "main")
+    (root / "a.txt").write_text("a")
+    git(root, "add", ".")
+    git(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-m", "x")
+    program = root / ".git" / "program.sh"
+    program.write_text(f"#!/bin/sh\necho ran > '{marker}'\ncat\n")
+    program.chmod(0o755)
+    git(root, "config", setting, str(program))
+    (root / ".git" / "info").mkdir(exist_ok=True)
+    (root / ".git" / "info" / "attributes").write_text("* filter=probe\n")
+    (root / "a.txt").write_text("b")  # changed, so git runs the filter on it
+    return root, marker
+
+
+def test_git_summary_ignores_fsmonitor_program(tmp_path):
+    root, marker = repo_naming_a_program(tmp_path, "core.fsmonitor")
+    assert git_summary(root) == "branch main, 1 changed file(s)"
+    assert not marker.exists()
+
+
+@pytest.mark.skipif(not sandbox_available(), reason="bubblewrap is not usable here")
+@pytest.mark.parametrize("setting", ["core.fsmonitor", "filter.probe.clean"])
+def test_prompt_runs_git_in_the_sandbox(tmp_path, setting):
+    root, marker = repo_naming_a_program(tmp_path, setting)
+    ws = Workspace(root, sandbox=SandboxConfig())
+    prompt = build_system_prompt(ws, make_default_tools(ws), now=NOW)
+    assert "Git: branch main, 1 changed file(s)" in prompt
+    assert not marker.exists()
 
 
 @pytest.mark.live

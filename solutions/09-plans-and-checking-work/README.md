@@ -14,7 +14,7 @@ To run this solution without touching your own `agent/` folder, run commands fro
 | `agent/workspace.py` | 71 lines | 72 lines | **changed**: holds the plan, `ws.todos` |
 | `agent/loop.py` | 243 lines | 265 lines | **changed**: an optional check before "done" is accepted |
 | `agent/__main__.py` | 139 lines | 156 lines | **changed**: `--verify COMMAND` |
-| `agent/prompt.py` | 75 lines | 77 lines | **changed**: two more tool rules: plan with `todo_write`, run the tests |
+| `agent/prompt.py` | 83 lines | 85 lines | **changed**: two more tool rules: plan with `todo_write`, run the tests |
 | `agent/events.py` | 21 lines | 24 lines | **changed**: an `on_verify` event |
 | `agent/cli.py` | 110 lines | 122 lines | **changed**: shows the plan, and each check's result |
 | everything else | | | unchanged |

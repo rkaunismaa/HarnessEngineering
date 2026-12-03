@@ -13,7 +13,7 @@ It assumes the lesson 6 reference solution (this folder's `agent/` package) is t
 3. The text the model writes back.
 4. The JSON LM Studio makes of that text.
 
-Every request, reply, id, token count and timing below comes from one real run on 2026-12-03, against `qwen/qwen3.8-27b` in LM Studio, with the rendered prompts and raw output captured with `lms log stream`. The comparison runs and tables near the end were made the same day.
+Every request, reply, id, token count and timing below comes from one real run on 2026-12-03, against `qwen/qwen3.8-27b` in LM Studio, with the rendered prompts and raw output captured with `lms log stream`. The comparison runs and tables near the end were made the same day. Later that day `prompt.py` got two safety fixes (see "Why `prompt.py` needs lesson 5's limits"). The code shown here includes them, and it builds exactly the same prompt for this project.
 
 **Why this question.** Lesson 6 adds one thing: a **system prompt**, a message the harness puts first in every request. To see it work, the question asks for as little as possible, and the project's `AGENTS.md` asks for the rest:
 
@@ -61,11 +61,11 @@ To check your code against this page, compare **request 1**. Until now it was th
 
 ## The code at a glance
 
-Fourteen files, about 1,220 lines, plus an `agent/__init__.py` that holds only a docstring.
+Fourteen files, about 1,230 lines, plus an `agent/__init__.py` that holds only a docstring.
 
 | File | Lines | What's in it | Changed since lesson 5? | Used in step |
 |---|---|---|---|---|
-| `agent/prompt.py` | 75 | `ROLE`, `TOOL_RULES`, `load_project_instructions`, `git_summary`, `build_system_prompt` | **new** | 2 |
+| `agent/prompt.py` | 83 | `ROLE`, `TOOL_RULES`, `load_project_instructions`, `git_summary`, `build_system_prompt` | **new** | 2 |
 | `agent/__main__.py` | 120 | `_ask`, `_approve`, `build_parser` | **yes**: `_ask` builds the prompt and passes it on | 1, 2, 11 |
 | `agent/loop.py` | 128 | `Agent` | no. It has accepted `system` since lesson 1 | 2 to 11 |
 | everything else | 901 | tools, permissions, sandbox, config, client, log | no | 4 to 10 |
@@ -149,7 +149,7 @@ def build_system_prompt(ws: Workspace, tools: ToolRegistry, *,
         f"Working directory: {ws.root}",
         f"Platform: {sys.platform}",
         f"Date: {now:%Y-%m-%d}",
-        f"Git: {git_summary(ws.root)}",
+        f"Git: {git_summary(ws.root, ws.sandbox)}",
         f"Tools: {', '.join(tools.names())}",
     ])]
     found = load_project_instructions(ws.root)
@@ -174,13 +174,18 @@ def build_system_prompt(ws: Workspace, tools: ToolRegistry, *,
 
 ```python
 # agent/prompt.py
-def git_summary(root: Path) -> str:
-    """One line about the repository at ``root``. Never raises."""
+def git_summary(root: Path, sandbox: SandboxConfig | None = None) -> str:
+    """One line about the repository at ``root``. Never raises. The repository's own config
+    can name programs for git to run, so git runs in the sandbox when there is one."""
+    argv = ["git", "-c", "core.fsmonitor=false", "status", "--porcelain", "-b"]
     try:
-        proc = subprocess.run(["git", "status", "--porcelain", "-b"], cwd=root,
-                              capture_output=True, text=True, timeout=5,
+        if sandbox is not None and sandbox.enabled:
+            argv = build_bwrap_argv(" ".join(argv), root, root, sandbox)
+        proc = subprocess.run(argv, cwd=root, capture_output=True, text=True, timeout=5,
                               env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return "git not available"
+    if proc.returncode == 127:  # bash in the sandbox found no git
         return "git not available"
     if proc.returncode != 0:
         return "not a git repository"
@@ -212,8 +217,8 @@ The first gives the branch. Each line after it is a changed file, and there's on
 - **`--porcelain`** is git's format for programs. It stays the same between versions, unlike the text `git status` shows you.
 - **`GIT_OPTIONAL_LOCKS=0`** stops `git status` from locking the repository, which could make a `git commit` you're running at the same moment fail.
 - **One line, not the whole status.** The model can run `git status` itself if it needs the file names.
-
-This command runs on your machine, **outside** the sandbox. "Two gaps to know about" below shows why that matters.
+- **It runs in lesson 5's sandbox**, when there is one. `_ask` gave the `Workspace` a `SandboxConfig`, and `build_system_prompt` passes it on. `git status` looks harmless, but a project can make it run other programs. "Why `prompt.py` needs lesson 5's limits" below shows how.
+- **Exit code 127** is how `bash`, inside the sandbox, says it couldn't find `git`.
 
 ### 2c. `load_project_instructions`: the project's own rules
 
@@ -224,10 +229,12 @@ MAX_INSTRUCTIONS_CHARS = 10_000
 
 
 def load_project_instructions(root: Path) -> tuple[str, str] | None:
-    """(filename, text) of the first instruction file found in ``root``, text truncated."""
+    """(filename, text) of the first instruction file found in ``root``, text truncated.
+    A file that is really a link to somewhere outside ``root`` is ignored."""
+    ws = Workspace(root)
     for name in INSTRUCTION_FILES:
         path = Path(root) / name
-        if path.is_file():
+        if path.is_file() and ws.contains(path):
             text = path.read_text(encoding="utf-8", errors="replace")
             return name, truncate(text, MAX_INSTRUCTIONS_CHARS)
     return None
@@ -241,6 +248,7 @@ def load_project_instructions(root: Path) -> tuple[str, str] | None:
 - **The file name is returned too**, so the heading can say where the instructions came from. Step 6 shows the model using it.
 - **The text is capped** with lesson 2's `truncate`, because it's sent with every request.
 - **`errors="replace"`** turns bytes that aren't valid UTF-8 into `�` instead of crashing.
+- **`ws.contains(path)`** follows links, as in lesson 5, so an `AGENTS.md` that's really a link to a file outside the project is skipped.
 
 ### 2d. The result
 
@@ -3148,6 +3156,7 @@ These come from calling this folder's functions directly on small test folders.
 | everything committed | `branch main, 0 changed file(s)` |
 | a new folder holding two files | `branch main, 1 changed file(s)`: git lists a new folder as one line |
 | a subfolder of a repository | `branch main, 2 changed file(s)`: it counts the whole repository, not just the subfolder |
+| the same, in the sandbox, with the repository under `/tmp` | `not a git repository`: the sandbox's private `/tmp` hides the parent folder |
 | a detached `HEAD` | `branch (detached HEAD), 2 changed file(s)` |
 | `git` isn't installed | `git not available` |
 | the folder doesn't exist | `git not available`: misleading, but it doesn't crash |
@@ -3162,24 +3171,27 @@ These come from calling this folder's functions directly on small test folders.
 | an **empty** `AGENTS.md`, and a `CLAUDE.md` | the empty `AGENTS.md` still wins, so there are no instructions |
 | `agents.md`, in lower case | `None` (Linux file names are case-sensitive) |
 | an `AGENTS.md` in the parent folder only | `None` |
+| an `AGENTS.md` that links to a file outside the project, and a `CLAUDE.md` | the link is ignored, and `CLAUDE.md` is used |
 | an `AGENTS.md` of 50,000 characters | 10,038 characters, with `[... 40000 characters truncated ...]` in the middle |
 | an `AGENTS.md` that isn't valid UTF-8 | the text, with `�` for the bad byte |
 
-## Two gaps to know about
+## Why `prompt.py` needs lesson 5's limits
 
-Lesson 5 put the model's commands in a sandbox and kept the file tools inside the project. `build_system_prompt` runs in the harness itself, so neither limit applies to it. Both of these were tested with this folder's code:
+Lesson 5 put the model's commands in a sandbox and kept the file tools inside the project. `build_system_prompt` isn't a tool: it runs in the harness itself, so neither limit applies unless the code asks for it. The first version of this file didn't ask, and that left two gaps. Both were tested:
 
-1. **Starting the agent can run a program outside the sandbox.** Git has a setting, `core.fsmonitor`, that names a program for `git status` to run. It's stored in the project's own `.git/config`, which a sandboxed command can write to. In the test, a sandboxed command changed that setting, and the next `git_summary` ran the program on the real machine. Running `git -c core.fsmonitor=false status ...` stopped it. Other git settings can name programs too, so running `git status` inside the sandbox would be the more thorough fix.
-2. **`AGENTS.md` can be a link to a file outside the project.** `load_project_instructions` doesn't use `Workspace.resolve`, so it follows the link and puts that file's text in the prompt. With a local model the text stays on your machine. With a hosted one, it wouldn't.
+1. **Starting the agent could run a program outside the sandbox.** Git has settings that name programs for `git status` to run, such as `core.fsmonitor` and clean filters. They're stored in the project's own `.git/config`, which a sandboxed command can write to. In the test, a sandboxed command changed that setting, and the next `git_summary` ran the program on the real machine. Now `git status` runs in the sandbox too, so such a program can't do more than any other sandboxed command.
+2. **`AGENTS.md` could be a link to a file outside the project.** Its text went into the prompt, and so to the model. Now such a link is ignored.
 
-Both need someone to have prepared the project folder: a command you approved, or a project you got from someone else. `git clone` doesn't copy `.git/config`, but a downloaded archive can include one. Links do survive a clone.
+Without a sandbox (`--no-sandbox`, or no bubblewrap), `git status` runs directly on your machine. `-c core.fsmonitor=false` still turns that one setting off, but a clean filter can run.
+
+The general rule: **anything the harness does with the project's files needs the same care as a tool call**, even when the model didn't ask for it.
 
 ## If something goes wrong
 
-- **The model ignores `AGENTS.md`:** check that it's in the folder you passed as `--root`, and that the name is in capitals. Then look for `# Project instructions` in the first request in the `.jsonl` file. If it's there, the harness did its part and the model didn't follow it. Shorter, more concrete rules work better.
+- **The model ignores `AGENTS.md`:** check that it's in the folder you passed as `--root`, that the name is in capitals, and that it isn't a link to a file outside the project. Then look for `# Project instructions` in the first request in the `.jsonl` file. If it's there, the harness did its part and the model didn't follow it. Shorter, more concrete rules work better.
 - **`CLAUDE.md` is ignored:** there's an `AGENTS.md` too, perhaps an empty one.
 - **You changed `AGENTS.md` and nothing happened:** the prompt is built when `ask` starts. Run it again.
-- **`Git: not a git repository`, but it is one:** run `git status` there yourself. Git also refuses to work in a folder owned by another user, and that gives the same line.
+- **`Git: not a git repository`, but it is one:** run `git status` there yourself. Git also refuses to work in a folder owned by another user, and that gives the same line. So does a subfolder of a repository under `/tmp`, in the sandbox.
 - **Every request got much bigger:** look at the size of your `AGENTS.md`. It's sent every time.
 
 ## What this version deliberately leaves out
@@ -3188,7 +3200,6 @@ Both need someone to have prepared the project folder: a command you approved, o
 |---|---|---|
 | Only one instructions file, only in the root | instructions in a subfolder, a parent folder or your home folder are ignored | not in this course |
 | The prompt doesn't mention permissions or the sandbox | the model finds out about them by hitting them | not in this course |
-| `git status` and `AGENTS.md` are read without lesson 5's limits | the two gaps above | not in this course |
 | One question, then the agent exits | you can't follow up | lesson 7 |
 | The history only grows | a long session fills the context window | lesson 8 |
 

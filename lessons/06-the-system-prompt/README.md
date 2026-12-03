@@ -37,14 +37,14 @@ One new module, `agent/prompt.py`, and one change in the `ask` command. Tests: `
 
 **`load_project_instructions(root: Path) -> tuple[str, str] | None`**
 
-Look in `root` (only there) for each name in `INSTRUCTION_FILES`, in order. Return `(filename, text)` for the first that exists, or `None`. The text is cut with lesson 2's `truncate(text, MAX_INSTRUCTIONS_CHARS)`. A file with bad UTF-8 must not crash it.
+Look in `root` (only there) for each name in `INSTRUCTION_FILES`, in order. Return `(filename, text)` for the first that exists, or `None`. The text is cut with lesson 2's `truncate(text, MAX_INSTRUCTIONS_CHARS)`. A file with bad UTF-8 must not crash it. Skip a file that is really a link to somewhere outside `root` (lesson 5's `Workspace.contains` can tell you): its text would end up in the prompt.
 
-**`git_summary(root: Path) -> str`**
+**`git_summary(root: Path, sandbox: SandboxConfig | None = None) -> str`**
 
-Runs `git status --porcelain -b` in `root` on the host (not inside the sandbox) with a short timeout. It never raises. It returns:
+Runs `git -c core.fsmonitor=false status --porcelain -b` in `root` with a short timeout, inside lesson 5's sandbox when `sandbox` is given and enabled (use `build_bwrap_argv`). `build_system_prompt` passes `ws.sandbox`. The sandbox matters because a repository's own `.git/config` can name programs for `git status` to run, and the agent can write to that file. It never raises. It returns:
 
 - `"not a git repository"` when git exits non-zero
-- `"git not available"` when git cannot be run (not installed, or it times out)
+- `"git not available"` when git cannot be run (not installed, or it times out; inside the sandbox, a missing git is exit code 127)
 - otherwise `f"branch {name}, {n} changed file(s)"`, where `n` counts the status lines after the first and `name` comes from the first line, the one that starts `## `. That line has several shapes you must handle: `main`, `main...origin/main [ahead 1]` (the name is what comes before `...`), `No commits yet on main` (a new repository: the name is `main`), and `HEAD (no branch)` (detached HEAD: write `(detached HEAD)` as the name).
 
 **`build_system_prompt(ws: Workspace, tools: ToolRegistry, *, now: datetime | None = None, extra: str | None = None) -> str`**

@@ -7,6 +7,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from .sandbox import SandboxConfig, build_bwrap_argv
 from .tools.registry import ToolRegistry, truncate
 from .workspace import Workspace
 
@@ -24,22 +25,29 @@ TOOL_RULES = """\
 
 
 def load_project_instructions(root: Path) -> tuple[str, str] | None:
-    """(filename, text) of the first instruction file found in ``root``, text truncated."""
+    """(filename, text) of the first instruction file found in ``root``, text truncated.
+    A file that is really a link to somewhere outside ``root`` is ignored."""
+    ws = Workspace(root)
     for name in INSTRUCTION_FILES:
         path = Path(root) / name
-        if path.is_file():
+        if path.is_file() and ws.contains(path):
             text = path.read_text(encoding="utf-8", errors="replace")
             return name, truncate(text, MAX_INSTRUCTIONS_CHARS)
     return None
 
 
-def git_summary(root: Path) -> str:
-    """One line about the repository at ``root``. Never raises."""
+def git_summary(root: Path, sandbox: SandboxConfig | None = None) -> str:
+    """One line about the repository at ``root``. Never raises. The repository's own config
+    can name programs for git to run, so git runs in the sandbox when there is one."""
+    argv = ["git", "-c", "core.fsmonitor=false", "status", "--porcelain", "-b"]
     try:
-        proc = subprocess.run(["git", "status", "--porcelain", "-b"], cwd=root,
-                              capture_output=True, text=True, timeout=5,
+        if sandbox is not None and sandbox.enabled:
+            argv = build_bwrap_argv(" ".join(argv), root, root, sandbox)
+        proc = subprocess.run(argv, cwd=root, capture_output=True, text=True, timeout=5,
                               env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return "git not available"
+    if proc.returncode == 127:  # bash in the sandbox found no git
         return "git not available"
     if proc.returncode != 0:
         return "not a git repository"
@@ -64,7 +72,7 @@ def build_system_prompt(ws: Workspace, tools: ToolRegistry, *,
         f"Working directory: {ws.root}",
         f"Platform: {sys.platform}",
         f"Date: {now:%Y-%m-%d}",
-        f"Git: {git_summary(ws.root)}",
+        f"Git: {git_summary(ws.root, ws.sandbox)}",
         f"Tools: {', '.join(tools.names())}",
     ])]
     found = load_project_instructions(ws.root)

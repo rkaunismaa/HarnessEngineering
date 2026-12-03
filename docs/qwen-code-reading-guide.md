@@ -90,7 +90,7 @@ Rule order is deny, then ask, then allow, then the mode's default, the same "den
 | `core/prompts.ts`: `getCoreSystemPrompt()` (765) and the text it assembles (roughly 460-700): `# Core Mandates`, `## Using Your Tools`, `# Operational Guidelines`, the sandbox sections | your `prompt.py` |
 | the same file, the example conversations (from 1012) | none: the course's prompt has no examples |
 
-**Questions:** How many words does it spend, and on what? Which rules would you copy into your 75-line `prompt.py`? Every word costs tokens on every request, so try one change at a time and measure it with lesson 11's `eval`.
+**Questions:** How many words does it spend, and on what? Which rules would you copy into your 83-line `prompt.py`? Every word costs tokens on every request, so try one change at a time and measure it with lesson 11's `eval`.
 
 ## Lesson 7: the terminal
 
