@@ -8,12 +8,13 @@ To run this solution without touching your own `agent/` folder, run commands fro
 
 | File | Lesson 6 | Lesson 7 | Status |
 |---|---|---|---|
-| `agent/stream.py` | | 65 lines | **new**: assembles a streamed reply into one message |
+| `agent/stream.py` | | 70 lines | **new**: assembles a streamed reply into one message |
 | `agent/events.py` | | 18 lines | **new**: the callbacks the loop reports progress through |
 | `agent/cli.py` | | 105 lines | **new**: the interactive terminal, `python -m agent chat` |
 | `agent/loop.py` | 128 lines | 200 lines | **changed**: streaming, events, and a safe stop on Ctrl-C |
 | `agent/log.py` | 56 lines | 61 lines | **changed**: `format_entry` understands streamed log entries |
-| `agent/__main__.py` | 113 lines | 137 lines | **changed**: the `chat` command; `ask` and `chat` share one builder |
+| `agent/__main__.py` | 120 lines | 144 lines | **changed**: the `chat` command; `ask` and `chat` share one builder |
+| `agent/tools/shell.py` | 88 lines | 90 lines | **changed**: Ctrl-C stops the running command |
 | everything else | | | unchanged |
 
 ## What lesson 6 could do, and what it couldn't
@@ -66,6 +67,7 @@ for chunk in chunks:
 - **`getattr(delta, "reasoning_content", None)`**: reasoning isn't one of the `openai` library's declared fields, so it's read defensively. A server that doesn't send it is fine.
 - **`if not chunk.choices: continue`**: usage comes in an extra last chunk with an empty `choices` list, and only if the request asks for it (`stream_options={"include_usage": True}`).
 - **`content` is `None` when no text arrived**, matching non-streamed replies.
+- **The stream is always closed**, in a `finally`. The `openai` library leaves it open until garbage collection, and the server keeps generating until it's closed.
 - **An interrupt keeps what arrived.** If Ctrl-C stops the stream, the exception is given the partial state as `exc.partial` before being raised again, so the loop can log what came in. It still isn't added to the history.
 
 ### `agent/events.py` (new): the callbacks
@@ -124,6 +126,10 @@ There are two cases:
 
 **Streamed log entries.** A streamed request has no single reply object to save, so `_request_stream` logs the assembled message, its usage and its finish reason under `"streamed": True`. An interrupted stream is logged too, marked `"interrupted": True`, with whatever had arrived.
 
+### `agent/tools/shell.py` (changed): Ctrl-C stops the command
+
+`run_shell` already killed the command's process group after waiting for it. An interrupt skipped that line, so the command carried on in the background, past its own timeout. The same code is now in a `finally`, so it runs however the wait ends.
+
 ### `agent/log.py` (changed): reading streamed entries
 
 `format_entry` checks for `"streamed"` and reads the assembled message from there instead of from `choices[0]`. An interrupted request shows `finish=interrupted`. `python -m agent log` works the same for both kinds of request.
@@ -169,3 +175,5 @@ uv run python -m agent chat --root /tmp/scratch7
 ```
 
 Ask something that takes a few tool calls ("What does calc.py print? Check by running it."). Watch the reasoning stream dimmed, each tool call appear as a line, and a short preview of each result. Then ask a follow-up that only makes sense with the history ("And what would it print with 5 added to the second list?"). Press Ctrl-C partway through a turn to see `Interrupted.`, then carry on. The lesson's README shows streamed chunks from both servers. [TESTING.md](../../lessons/07-the-terminal/TESTING.md) walks through the interrupt tests chunk by chunk.
+
+[walkthrough.md](walkthrough.md) follows one `chat` session through this folder's code, step by step: five turns, with Ctrl-C pressed once while a tool is running and once in the middle of a reply. It shows every request, the text the chat template made of it, how the streamed chunks are put back together, and what Ctrl-C has to stop.
