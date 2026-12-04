@@ -275,6 +275,69 @@ def test_error_text_does_not_repeat_the_body():
     assert error_text(lm_studio_overflow()).count("exceeds the available context size") == 1
 
 
+def streamed_overflow():
+    """With streaming on, LM Studio answers 200 and sends the error as an event, which the
+    library raises as a plain ``APIError`` while the chunks are being read."""
+    import httpx2
+    import openai
+    return openai.APIError(LM_STUDIO_BODY, request=httpx2.Request("POST", "http://fake/v1"),
+                           body={"message": LM_STUDIO_BODY})
+
+
+def test_overflow_while_streaming_is_retried(tmp_path):
+    def stream():
+        raise streamed_overflow()
+        yield  # pragma: no cover
+
+    agent, client = make_agent(tmp_path, [[], summary_reply(), reply(content="ok")],
+                               ContextManager(10**6, keep_recent=4), stream=True)
+    client.script[0] = stream()
+    agent.messages = long_history()
+    assert agent.run("go on").stop_reason == "done"
+    assert len(client.requests) == 3
+
+
+def test_streamed_error_text_does_not_repeat_the_message():
+    assert error_text(streamed_overflow()).count("exceeds the available context size") == 1
+
+
+def test_overflow_cuts_large_results_that_are_too_recent_to_summarize(tmp_path):
+    calls = [{"id": f"c{i}", "type": "function",
+              "function": {"name": "read_file", "arguments": "{}"}} for i in range(2)]
+    agent, client = make_agent(tmp_path, [lm_studio_overflow(), reply(content="ok")],
+                               ContextManager(32768))
+    agent.messages = [{"role": "system", "content": "sys"}, {"role": "user", "content": "read"},
+                      {"role": "assistant", "content": None, "tool_calls": calls},
+                      *({"role": "tool", "tool_call_id": f"c{i}", "content": "7" * 18000}
+                        for i in range(2))]
+    assert agent.run("go on").stop_reason == "done"
+    results = [m for m in client.requests[1]["messages"] if m["role"] == "tool"]
+    assert [m["tool_call_id"] for m in results] == ["c0", "c1"]
+    assert all("characters truncated" in m["content"] for m in results)
+    # digits can cost a token each, so even then the retry must fit in the window
+    assert sum(len(m["content"]) for m in results) < 32768 * 0.6
+
+
+def test_trim_keeps_results_the_model_has_not_seen():
+    calls = [{"id": f"c{i}", "type": "function",
+              "function": {"name": "read_file", "arguments": "{}"}} for i in range(8)]
+    msgs = [{"role": "user", "content": "read eight files"},
+            {"role": "assistant", "content": None, "tool_calls": calls},
+            *({"role": "tool", "tool_call_id": f"c{i}", "content": "x" * 1000}
+              for i in range(8))]
+    assert trim_old_tool_results(msgs) == msgs
+
+
+def test_new_results_are_counted_when_old_ones_are_trimmed(tmp_path):
+    (tmp_path / "big.txt").write_text("x" * 18000)  # about 4,500 tokens
+    script = [reply(tool_calls=[call("read_file", {"path": "big.txt"})], prompt_tokens=1000),
+              summary_reply(), reply(content="done", prompt_tokens=500)]
+    agent, client = make_agent(tmp_path, script, ContextManager(5000))
+    agent.messages = convo(4)  # an old result is trimmed just as the new one arrives
+    assert agent.run("read big.txt").stop_reason == "done"
+    assert len(client.requests) == 3 and "tools" not in client.requests[1]
+
+
 def test_other_bad_requests_are_not_retried(tmp_path):
     agent, client = make_agent(tmp_path, [bad_request("invalid tool schema")],
                                ContextManager(10**6))

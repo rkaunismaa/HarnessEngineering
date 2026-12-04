@@ -16,7 +16,9 @@ One `read_file` of a 300-line file cost about 5,200 tokens. Four of them would b
 
 - The HTTP status is 400 and the SDK raises `openai.BadRequestError`.
 - `str(exc)` is only `Error code: 400`. The wording is in `exc.body`, a plain string here: `Engine protocol predict request returned 400: {"error":{"code":400,"message":"request (60052 tokens) exceeds the available context size (32768 tokens), try increasing it","type":"exceed_context_size_error","n_prompt_tokens":60052,"n_ctx":32768}}`. The same text is in `exc.response.text`.
-- So the check "does the message mention context" has to look at the body and the response text as well as `str(exc)`. A prompt of about 30K tokens was accepted, so the server did not silently truncate: it either serves the request or rejects it.
+- So the check "does the message mention context" has to look at the body and the response text as well as `str(exc)`. A prompt of about 30K tokens was accepted.
+- With streaming on, the status is 200 and the error arrives as an event in the stream. The SDK raises a plain `openai.APIError`, not a `BadRequestError`.
+- When the last message is from the user, LM Studio may accept an oversized request and silently leave out messages from the middle. A request that ends on tool results is refused.
 
 The lesson has two layers. First, stay away from the limit: drop what the model no longer needs. Second, if the limit is hit anyway, shrink the history once and retry.
 
@@ -43,9 +45,11 @@ New: `agent/context.py`. Changed: `agent/loop.py`, `agent/events.py`, `agent/cli
 
 **`estimate_tokens(messages) -> int`**: `math.ceil(len(json.dumps(messages)) / 4)`.
 
-**`trim_old_tool_results(messages, keep_recent=6, min_chars=500) -> list[dict]`**: returns a new list; the input is not changed. A `tool` message that is not among the last `keep_recent` messages and whose content is longer than `min_chars` gets the content `[old tool result removed: N characters]` (`N` is the original length). Everything else is passed through.
+**`trim_old_tool_results(messages, keep_recent=6, min_chars=500) -> list[dict]`**: returns a new list; the input is not changed. A `tool` message that is not among the last `keep_recent` messages and whose content is longer than `min_chars` gets the content `[old tool result removed: N characters]` (`N` is the original length). Everything else is passed through. Results after the last assistant message are always kept, however many there are: the model hasn't seen them yet.
 
 **`split_index(messages, keep_recent) -> int`**: start at `len(messages) - keep_recent` (at least one message is kept), never below the first message after the system message; move backward until the message there is a `user` or `assistant` message. With a system message first the lower bound is 1, without one it is 0.
+
+**`cut_tool_results(messages, window) -> list[dict]`**: returns a new list in which every tool result is cut with `truncate`, so that all of them fit in half the window together even at one token per character (numbers cost about that much). Used only after an overflow: the results that caused it are usually too recent to be summarized.
 
 **`compact(messages, client, model, keep_recent=6, log=None) -> list[dict]`**:
 - The head is `messages[:1]` if that message's role is `system`, else empty. The part to summarize is everything between the head and `split_index`. If that part is empty, return the messages unchanged and make no request.
@@ -53,7 +57,7 @@ New: `agent/context.py`. Changed: `agent/loop.py`, `agent/events.py`, `agent/cli
 - Result: head, then the summary, then the kept tail. The summary is `{"role": "user", "content": "[Summary of earlier conversation]\n" + text}`. If the first kept message is a `user` message, the summary text is put in front of that message's content instead, so there are never two user messages in a row.
 - Every remaining `tool` message keeps its assistant message.
 
-**`ContextManager(window, threshold=0.8, keep_recent=6)`**: `last_prompt_tokens: int | None`, updated after every main request from the response's `usage` (streamed or not; `None` when the server sent none). `needs_compaction(messages)` compares `threshold * window` with `last_prompt_tokens` plus `estimate_tokens` of the messages added since that request, or with `estimate_tokens(messages)` when there is no usage yet. After you trim or compact, the old count is stale: lower it by the estimated saving after a trim and forget it after a compaction.
+**`ContextManager(window, threshold=0.8, keep_recent=6)`**: `last_prompt_tokens: int | None`, updated after every main request from the response's `usage` (streamed or not; `None` when the server sent none). `needs_compaction(messages)` compares `threshold * window` with `last_prompt_tokens` plus `estimate_tokens` of the messages added since that request, or with `estimate_tokens(messages)` when there is no usage yet. After you trim or compact, the old count is stale: lower it by the estimated saving after a trim and forget it after a compaction. A trim removes no messages, so the ones added since the last request must still be counted.
 
 **`is_context_overflow(exc)`**: true when `"context"` appears, ignoring case, in `str(exc)`, the error body or the response text. Use the same text in the `Model request failed: ...` error message so a failure says what the server said, not just `Error code: 400`. This refines lesson 3's `f"Model request failed: {exc}"`. Add the body or response text only when `str(exc)` does not already contain it; for most errors `str(exc)` already includes the body, and repeating it makes the message noisy.
 
@@ -63,7 +67,7 @@ New: `agent/context.py`. Changed: `agent/loop.py`, `agent/events.py`, `agent/cli
 - With `context=None` nothing changes.
 - Before each request: replace `self.messages` with the trimmed list, then compact if `needs_compaction`, calling `events.on_compact`.
 - The summary request goes through the same client and is written to the same request log with agent name `compact`, so `python -m agent log` shows it.
-- A `BadRequestError` for which `is_context_overflow` is true: compact, fire `on_compact`, retry once. A second failure (or any other error) returns `stop_reason == "error"` as before.
+- An `APIError` (not a connection error) for which `is_context_overflow` is true: shorten the tool results with `cut_tool_results`, compact, fire `on_compact`, retry once. A second failure (or any other error) returns `stop_reason == "error"` as before.
 
 **CLI**: `ask` and `chat` build the agent with `ContextManager(config.context_window)`. The chat UI prints one line when `on_compact` fires.
 

@@ -12,7 +12,7 @@ To run this solution without touching your own `agent/` folder, run commands fro
 | `agent/tools/registry.py` | 96 lines | 119 lines | **changed**: `validate_args` understands `enum` and arrays of objects |
 | `agent/tools/__init__.py` | 23 lines | 25 lines | **changed**: registers `todo_write` |
 | `agent/workspace.py` | 71 lines | 72 lines | **changed**: holds the plan, `ws.todos` |
-| `agent/loop.py` | 243 lines | 265 lines | **changed**: an optional check before "done" is accepted |
+| `agent/loop.py` | 247 lines | 269 lines | **changed**: an optional check before "done" is accepted |
 | `agent/__main__.py` | 139 lines | 156 lines | **changed**: `--verify COMMAND` |
 | `agent/prompt.py` | 83 lines | 85 lines | **changed**: two more tool rules: plan with `todo_write`, run the tests |
 | `agent/events.py` | 21 lines | 24 lines | **changed**: an `on_verify` event |

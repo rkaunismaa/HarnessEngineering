@@ -23,7 +23,10 @@ def error_text(exc) -> str:
     body; LM Studio's is just ``Error code: 400``, with the wording only in the parsed ``body``
     and the raw response text."""
     text = str(exc)
-    extra = str(getattr(exc, "body", "") or "")
+    body = getattr(exc, "body", None)
+    if isinstance(body, dict) and body.get("message"):
+        body = body["message"]
+    extra = str(body or "")
     if not extra:  # the body and the response text say the same thing; one is enough
         try:
             extra = exc.response.text
@@ -45,8 +48,11 @@ def estimate_tokens(messages: list[dict]) -> int:
 def trim_old_tool_results(messages: list[dict], keep_recent: int = 6,
                           min_chars: int = 500) -> list[dict]:
     """A new list in which long tool results older than the last ``keep_recent`` messages are
-    replaced by a one-line note. The input list and its messages are not modified."""
-    cutoff = len(messages) - keep_recent
+    replaced by a one-line note. The input list and its messages are not modified. Results
+    after the last assistant message are always kept: the model hasn't seen them yet."""
+    last_reply = max((i for i, m in enumerate(messages) if m.get("role") == "assistant"),
+                     default=0)
+    cutoff = min(len(messages) - keep_recent, last_reply)
     out = []
     for i, msg in enumerate(messages):
         content = msg.get("content")
@@ -55,6 +61,16 @@ def trim_old_tool_results(messages: list[dict], keep_recent: int = 6,
             msg = {**msg, "content": f"[old tool result removed: {len(content)} characters]"}
         out.append(msg)
     return out
+
+
+def cut_tool_results(messages: list[dict], window: int) -> list[dict]:
+    """A new list in which every tool result is short enough for all of them to fit in half the
+    window together, even at one token per character (numbers cost about that much)."""
+    count = sum(m.get("role") == "tool" for m in messages)
+    limit = max(200, window // 2 // max(count, 1))
+    return [{**m, "content": truncate(m["content"], limit)}
+            if m.get("role") == "tool" and isinstance(m.get("content"), str) else m
+            for m in messages]
 
 
 def split_index(messages: list[dict], keep_recent: int) -> int:
@@ -134,11 +150,11 @@ class ContextManager:
                 used += estimate_tokens(messages[counted:])
         return used > self.threshold * self.window
 
-    def shrank(self, tokens_saved_estimate: int, new_count: int) -> None:
-        """The history was trimmed: the last exact count is now too high by about this much."""
+    def shrank(self, tokens_saved_estimate: int) -> None:
+        """The history was trimmed: the last exact count is now too high by about this much.
+        Trimming removes no messages, so the ones added since that count are still new."""
         if self.last_prompt_tokens is not None:
             self.last_prompt_tokens = max(0, self.last_prompt_tokens - tokens_saved_estimate)
-            self._counted = new_count
 
     def reset(self) -> None:
         """The history was replaced (compacted): there is no exact count until the next reply."""

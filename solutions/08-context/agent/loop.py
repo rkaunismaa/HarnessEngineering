@@ -10,7 +10,7 @@ import openai
 from openai.types.chat import ChatCompletionMessageToolCall
 from openai.types.chat.chat_completion_message_tool_call import Function
 
-from .context import (ContextManager, compact, error_text, estimate_tokens,
+from .context import (ContextManager, compact, cut_tool_results, error_text, estimate_tokens,
                       is_context_overflow, trim_old_tool_results)
 from .events import AgentEvents
 from .log import RequestLog
@@ -99,10 +99,10 @@ class Agent:
         self._prepare_context()
         try:
             return self._ask_once()
-        except openai.BadRequestError as exc:
-            if not is_context_overflow(exc):
+        except openai.APIError as exc:  # a BadRequestError, or a plain APIError when streaming
+            if isinstance(exc, openai.APIConnectionError) or not is_context_overflow(exc):
                 raise
-            self._compact()
+            self._compact(cut_results=True)
             return self._ask_once()
 
     def _prepare_context(self) -> None:
@@ -111,12 +111,16 @@ class Agent:
         trimmed = trim_old_tool_results(self.messages, ctx.keep_recent)
         if trimmed != self.messages:  # permanent: the model never sees the dropped text again
             self.messages = trimmed
-            ctx.shrank(before - estimate_tokens(trimmed), len(trimmed))
+            ctx.shrank(before - estimate_tokens(trimmed))
         if ctx.needs_compaction(self.messages):
             self._compact()
 
-    def _compact(self) -> None:
+    def _compact(self, cut_results: bool = False) -> None:
+        """Summarize the older history. ``cut_results``: the server said it's too long, so also
+        shorten the recent tool results, which a summary never covers."""
         before = estimate_tokens(self.messages)
+        if cut_results:
+            self.messages = cut_tool_results(self.messages, self.context.window)
         log = self.log.with_agent("compact") if self.log else None
         self.messages = compact(self.messages, self.client, self.model,
                                 self.context.keep_recent, log=log)
