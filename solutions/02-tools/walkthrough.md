@@ -642,12 +642,11 @@ and `completion.usage` has `prompt_tokens=847, completion_tokens=109` (`reasonin
 ```python
 self.messages == [
     {"role": "user", "content": "Which files use compute_invoice_total, and what does calc.py print when you run it?"},
-    {"role": "assistant", "content": "",
-     "tool_calls": [
-         {"id": "KMq4sxpdbARQSOCJpygaoZgyamuv0Wbf", "type": "function",
-          "function": {"name": "search", "arguments": "{\"pattern\":\"compute_invoice_total\"}"}},
-         {"id": "GNb9Ff6rSfAJiuCTZ5ApVTWnHsKlN1i4", "type": "function",
-          "function": {"name": "list_files", "arguments": "{\"pattern\":\"**/calc.py\"}"}}]},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "KMq4sxpdbARQSOCJpygaoZgyamuv0Wbf", "type": "function",
+         "function": {"name": "search", "arguments": "{\"pattern\":\"compute_invoice_total\"}"}},
+        {"id": "GNb9Ff6rSfAJiuCTZ5ApVTWnHsKlN1i4", "type": "function",
+         "function": {"name": "list_files", "arguments": "{\"pattern\":\"**/calc.py\"}"}}]},
 ]
 ```
 
@@ -811,9 +810,12 @@ The loop appends one `tool` message per call, in the order of the calls:
 
 ```python
 self.messages == [
-    {"role": "user", "content": "Which files use compute_invoice_total, ..."},
-    {"role": "assistant", "content": "", "tool_calls": [{"id": "KMq4sxpd...", ...search...},
-                                                         {"id": "GNb9Ff6r...", ...list_files...}]},
+    {"role": "user", "content": "Which files use compute_invoice_total, and what does calc.py print when you run it?"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "KMq4sxpdbARQSOCJpygaoZgyamuv0Wbf", "type": "function",
+         "function": {"name": "search", "arguments": "{\"pattern\":\"compute_invoice_total\"}"}},
+        {"id": "GNb9Ff6rSfAJiuCTZ5ApVTWnHsKlN1i4", "type": "function",
+         "function": {"name": "list_files", "arguments": "{\"pattern\":\"**/calc.py\"}"}}]},
     {"role": "tool", "tool_call_id": "KMq4sxpdbARQSOCJpygaoZgyamuv0Wbf",
      "content": "app/billing.py:1: def compute_invoice_total(items):\napp/main.py:1: from app.billing import compute_invoice_total\napp/main.py:2: print(compute_invoice_total([1]))"},
     {"role": "tool", "tool_call_id": "GNb9Ff6rSfAJiuCTZ5ApVTWnHsKlN1i4",
@@ -1124,16 +1126,25 @@ The two calls return, in order:
      2	    return sum(items)
 ```
 
-Line 3 of `calc.py` is empty, so its line is just the number and a tab. The history now holds seven messages: the five from step 5, the second assistant message, and these two `tool` messages, which carry ids `ETBC8FI1...` and `51cREwXb...`:
+Line 3 of `calc.py` is empty, so its line is just the number and a tab. The history now holds seven messages: the four from step 5, the second assistant message, and these two `tool` messages, which carry ids `ETBC8FI1...` and `51cREwXb...`:
 
 ```python
-self.messages[-3:] == [
-    {"role": "assistant", "content": "",
-     "tool_calls": [
-         {"id": "ETBC8FI1yAUQV7CqLMTWc3qf3auxgVCF", "type": "function",
-          "function": {"name": "read_file", "arguments": "{\"path\":\"calc.py\"}"}},
-         {"id": "51cREwXbpZ9XDvCRLAOVfGS0PdliOO99", "type": "function",
-          "function": {"name": "read_file", "arguments": "{\"path\":\"app/billing.py\"}"}}]},
+self.messages == [
+    {"role": "user", "content": "Which files use compute_invoice_total, and what does calc.py print when you run it?"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "KMq4sxpdbARQSOCJpygaoZgyamuv0Wbf", "type": "function",
+         "function": {"name": "search", "arguments": "{\"pattern\":\"compute_invoice_total\"}"}},
+        {"id": "GNb9Ff6rSfAJiuCTZ5ApVTWnHsKlN1i4", "type": "function",
+         "function": {"name": "list_files", "arguments": "{\"pattern\":\"**/calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "KMq4sxpdbARQSOCJpygaoZgyamuv0Wbf",
+     "content": "app/billing.py:1: def compute_invoice_total(items):\napp/main.py:1: from app.billing import compute_invoice_total\napp/main.py:2: print(compute_invoice_total([1]))"},
+    {"role": "tool", "tool_call_id": "GNb9Ff6rSfAJiuCTZ5ApVTWnHsKlN1i4",
+     "content": "calc.py"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "ETBC8FI1yAUQV7CqLMTWc3qf3auxgVCF", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"calc.py\"}"}},
+        {"id": "51cREwXbpZ9XDvCRLAOVfGS0PdliOO99", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"app/billing.py\"}"}}]},
     {"role": "tool", "tool_call_id": "ETBC8FI1yAUQV7CqLMTWc3qf3auxgVCF",
      "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))"},
     {"role": "tool", "tool_call_id": "51cREwXbpZ9XDvCRLAOVfGS0PdliOO99",
@@ -1552,11 +1563,35 @@ The empty line appears because the output already ended with a newline and the f
 
 **Deliberately naive for now:** there's no sandbox, so an approved command can do anything you can do, anywhere. A background job (`cmd &`) keeps the call open until the job ends, because it still holds the output pipe. Answer `n` to those until lesson 5.
 
-The history now holds nine messages: the third assistant message with the `bash` call, then:
+The history now holds nine messages. The last two are the third assistant message, with the `bash` call, and its result:
 
 ```python
-{"role": "tool", "tool_call_id": "AodMl7smxdoPQEzlceSoXEKVLIz2TVo9",
- "content": "3\n3\n\n[exit code: 0]"}
+self.messages == [
+    {"role": "user", "content": "Which files use compute_invoice_total, and what does calc.py print when you run it?"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "KMq4sxpdbARQSOCJpygaoZgyamuv0Wbf", "type": "function",
+         "function": {"name": "search", "arguments": "{\"pattern\":\"compute_invoice_total\"}"}},
+        {"id": "GNb9Ff6rSfAJiuCTZ5ApVTWnHsKlN1i4", "type": "function",
+         "function": {"name": "list_files", "arguments": "{\"pattern\":\"**/calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "KMq4sxpdbARQSOCJpygaoZgyamuv0Wbf",
+     "content": "app/billing.py:1: def compute_invoice_total(items):\napp/main.py:1: from app.billing import compute_invoice_total\napp/main.py:2: print(compute_invoice_total([1]))"},
+    {"role": "tool", "tool_call_id": "GNb9Ff6rSfAJiuCTZ5ApVTWnHsKlN1i4",
+     "content": "calc.py"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "ETBC8FI1yAUQV7CqLMTWc3qf3auxgVCF", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"calc.py\"}"}},
+        {"id": "51cREwXbpZ9XDvCRLAOVfGS0PdliOO99", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"app/billing.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "ETBC8FI1yAUQV7CqLMTWc3qf3auxgVCF",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))"},
+    {"role": "tool", "tool_call_id": "51cREwXbpZ9XDvCRLAOVfGS0PdliOO99",
+     "content": "     1\tdef compute_invoice_total(items):\n     2\t    return sum(items)"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "AodMl7smxdoPQEzlceSoXEKVLIz2TVo9", "type": "function",
+         "function": {"name": "bash", "arguments": "{\"command\":\"python3 calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "AodMl7smxdoPQEzlceSoXEKVLIz2TVo9",
+     "content": "3\n3\n\n[exit code: 0]"},
+]
 ```
 
 ## Step 10. Request 4: the answer
@@ -1898,16 +1933,31 @@ with `prompt_tokens=1158, completion_tokens=145` (`reasoning_tokens=6`). `finish
 
 ```python
 self.messages == [
-    {"role": "user",      "content": "Which files use compute_invoice_total, ..."},
-    {"role": "assistant", "content": "", "tool_calls": [...search..., ...list_files...]},
-    {"role": "tool",      "tool_call_id": "KMq4sxpd...", "content": "app/billing.py:1: ..."},
-    {"role": "tool",      "tool_call_id": "GNb9Ff6r...", "content": "calc.py"},
-    {"role": "assistant", "content": "", "tool_calls": [...read_file..., ...read_file...]},
-    {"role": "tool",      "tool_call_id": "ETBC8FI1...", "content": "     1\tdef total(items): ..."},
-    {"role": "tool",      "tool_call_id": "51cREwXb...", "content": "     1\tdef compute_invoice_total(items): ..."},
-    {"role": "assistant", "content": "", "tool_calls": [...bash...]},
-    {"role": "tool",      "tool_call_id": "AodMl7sm...", "content": "3\n3\n\n[exit code: 0]"},
-    {"role": "assistant", "content": "**Files using `compute_invoice_total`:** ..."},
+    {"role": "user", "content": "Which files use compute_invoice_total, and what does calc.py print when you run it?"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "KMq4sxpdbARQSOCJpygaoZgyamuv0Wbf", "type": "function",
+         "function": {"name": "search", "arguments": "{\"pattern\":\"compute_invoice_total\"}"}},
+        {"id": "GNb9Ff6rSfAJiuCTZ5ApVTWnHsKlN1i4", "type": "function",
+         "function": {"name": "list_files", "arguments": "{\"pattern\":\"**/calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "KMq4sxpdbARQSOCJpygaoZgyamuv0Wbf",
+     "content": "app/billing.py:1: def compute_invoice_total(items):\napp/main.py:1: from app.billing import compute_invoice_total\napp/main.py:2: print(compute_invoice_total([1]))"},
+    {"role": "tool", "tool_call_id": "GNb9Ff6rSfAJiuCTZ5ApVTWnHsKlN1i4",
+     "content": "calc.py"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "ETBC8FI1yAUQV7CqLMTWc3qf3auxgVCF", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"calc.py\"}"}},
+        {"id": "51cREwXbpZ9XDvCRLAOVfGS0PdliOO99", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"app/billing.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "ETBC8FI1yAUQV7CqLMTWc3qf3auxgVCF",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))"},
+    {"role": "tool", "tool_call_id": "51cREwXbpZ9XDvCRLAOVfGS0PdliOO99",
+     "content": "     1\tdef compute_invoice_total(items):\n     2\t    return sum(items)"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "AodMl7smxdoPQEzlceSoXEKVLIz2TVo9", "type": "function",
+         "function": {"name": "bash", "arguments": "{\"command\":\"python3 calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "AodMl7smxdoPQEzlceSoXEKVLIz2TVo9",
+     "content": "3\n3\n\n[exit code: 0]"},
+    {"role": "assistant", "content": "**Files using `compute_invoice_total`:**\n- `app/billing.py` — line 1: defines the function (`def compute_invoice_total(items):`)\n- `app/main.py` — line 1: imports it; line 2: calls it with `print(compute_invoice_total([1]))`\n\n**What `calc.py` prints** (verified by running it):\n```\n3\n3\n```\n`calc.py` is separate from `compute_invoice_total` — it defines its own `total()` function, printing `sum([1, 2])` = 3 and `sum([3])` = 3."},
 ]
 ```
 

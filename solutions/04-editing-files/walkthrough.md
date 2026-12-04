@@ -242,6 +242,12 @@ Tool(
 
 As in lesson 3: the question is appended, `usage` and `turns` start at zero, the loop guard is reset, and the loop starts.
 
+```python
+self.messages == [
+    {"role": "user", "content": "In calc.py rename the function total to add_up everywhere, using edit_file. Then use write_file to create CHANGES.md with one line describing the change."},
+]
+```
+
 ## Step 4. Request 1: the model reads the file
 
 ### 4a. The request the harness sends
@@ -501,6 +507,19 @@ The result the model gets is the same as in earlier lessons:
 - **The tracker is updated only after the read succeeds.** A missing file or a binary file returns its error first, and isn't marked as read.
 - **A partial read counts.** A read with `offset` and `limit` still marks the whole file, because the fingerprint is of the whole file. That's the lesson's rule: for a large file, the model is expected to read the part it means to change, and `old_string` must still match exactly, so a wrong guess about the unread part fails safely.
 - **The output didn't change**, so nothing about lesson 4 shows in what the model reads. The tracker is invisible until an edit is refused.
+
+`self.messages` now holds 3 messages:
+
+```python
+self.messages == [
+    {"role": "user", "content": "In calc.py rename the function total to add_up everywhere, using edit_file. Then use write_file to create CHANGES.md with one line describing the change."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "Hv5ZQ6ZImXeVdN0fnTgkCZivAimATwJj", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "Hv5ZQ6ZImXeVdN0fnTgkCZivAimATwJj",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))"},
+]
+```
 
 ## Step 5. Meanwhile, the file changes
 
@@ -837,8 +856,19 @@ For this call:
 3. `edit_file` returns that message at once. **The file isn't read, changed or written.**
 
 ```python
-self.messages[-1] == {"role": "tool", "tool_call_id": "bCMMeL50tbIX6IhruYrQFwIkDtplL93D",
-                      "content": "Error: the file changed on disk since you last read it. Read it again before editing."}
+self.messages == [
+    {"role": "user", "content": "In calc.py rename the function total to add_up everywhere, using edit_file. Then use write_file to create CHANGES.md with one line describing the change."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "Hv5ZQ6ZImXeVdN0fnTgkCZivAimATwJj", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "Hv5ZQ6ZImXeVdN0fnTgkCZivAimATwJj",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "bCMMeL50tbIX6IhruYrQFwIkDtplL93D", "type": "function",
+         "function": {"name": "edit_file", "arguments": "{\"path\":\"calc.py\",\"old_string\":\"total\",\"new_string\":\"add_up\",\"replace_all\":true}"}}]},
+    {"role": "tool", "tool_call_id": "bCMMeL50tbIX6IhruYrQFwIkDtplL93D",
+     "content": "Error: the file changed on disk since you last read it. Read it again before editing."},
+]
 ```
 
 **What the check prevented here, honestly:** this particular edit would have come out right anyway. `edit_file` reads the file fresh before replacing, so `replace_all` on `"total"` would have caught the new line too. But the model would then have believed the file had 3 uses when it had 4, and its view of the file would have been wrong for every later step. The check matters most in two cases:
@@ -1160,6 +1190,29 @@ and `mark_read` replaces the old entry:
 ws.tracker._seen == {
     PosixPath("/tmp/scratch4/calc.py"): (<st_mtime_ns now>, "76f4aeb3cfa4..."),
 }
+```
+
+`self.messages` now holds 7 messages:
+
+```python
+self.messages == [
+    {"role": "user", "content": "In calc.py rename the function total to add_up everywhere, using edit_file. Then use write_file to create CHANGES.md with one line describing the change."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "Hv5ZQ6ZImXeVdN0fnTgkCZivAimATwJj", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "Hv5ZQ6ZImXeVdN0fnTgkCZivAimATwJj",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "bCMMeL50tbIX6IhruYrQFwIkDtplL93D", "type": "function",
+         "function": {"name": "edit_file", "arguments": "{\"path\":\"calc.py\",\"old_string\":\"total\",\"new_string\":\"add_up\",\"replace_all\":true}"}}]},
+    {"role": "tool", "tool_call_id": "bCMMeL50tbIX6IhruYrQFwIkDtplL93D",
+     "content": "Error: the file changed on disk since you last read it. Read it again before editing."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "9xGaeB974F7nqg8hhLgbqvrD6SUERYWo", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "9xGaeB974F7nqg8hhLgbqvrD6SUERYWo",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))\n     6\tprint(total([10, 20]))"},
+]
 ```
 
 ## Step 8. Request 4: the edit again, and this time it succeeds
@@ -1540,6 +1593,34 @@ print(add_up([10, 20]))
 - **Bytes in, bytes out** (`read_bytes`, `write_bytes`). Python's text mode would translate line endings on some systems and could add or drop a final newline. Writing exactly the bytes means only the matched text changes. Everything else is untouched by construction.
 - **The `\r\n` branch.** The model always writes line breaks as `\n`. In a file with Windows line endings (`\r\n`), the new text's `\n` are turned into `\r\n`, so the file never ends up with mixed endings, and a multi-line `old_string` is retried with `\r\n` if it doesn't match as given. "What the checks look like" shows both, with real results.
 - **Re-marking after the write** keeps the tracker in step with the harness's own changes. Only changes made outside `edit_file` and `write_file` make a file stale.
+
+`self.messages` now holds 9 messages:
+
+```python
+self.messages == [
+    {"role": "user", "content": "In calc.py rename the function total to add_up everywhere, using edit_file. Then use write_file to create CHANGES.md with one line describing the change."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "Hv5ZQ6ZImXeVdN0fnTgkCZivAimATwJj", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "Hv5ZQ6ZImXeVdN0fnTgkCZivAimATwJj",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "bCMMeL50tbIX6IhruYrQFwIkDtplL93D", "type": "function",
+         "function": {"name": "edit_file", "arguments": "{\"path\":\"calc.py\",\"old_string\":\"total\",\"new_string\":\"add_up\",\"replace_all\":true}"}}]},
+    {"role": "tool", "tool_call_id": "bCMMeL50tbIX6IhruYrQFwIkDtplL93D",
+     "content": "Error: the file changed on disk since you last read it. Read it again before editing."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "9xGaeB974F7nqg8hhLgbqvrD6SUERYWo", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "9xGaeB974F7nqg8hhLgbqvrD6SUERYWo",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))\n     6\tprint(total([10, 20]))"},
+    {"role": "assistant", "content": "The file was updated on disk (an extra line was added), so I re-read it. Now applying the rename:", "tool_calls": [
+        {"id": "vrTaVM1iovUpEzr96wqSnsYPyUI2i1m3", "type": "function",
+         "function": {"name": "edit_file", "arguments": "{\"new_string\":\"add_up\",\"old_string\":\"total\",\"path\":\"calc.py\",\"replace_all\":true}"}}]},
+    {"role": "tool", "tool_call_id": "vrTaVM1iovUpEzr96wqSnsYPyUI2i1m3",
+     "content": "Edited calc.py (4 replacements)."},
+]
+```
 
 ## Step 9. Request 5: the new file
 
@@ -1967,6 +2048,39 @@ ws.tracker._seen == {
 - **Missing parent folders are created** (`mkdir(parents=True)`), so `write_file("docs/new.md", ...)` works in one call.
 - **A directory is refused** with its own message. Writing to it would raise `IsADirectoryError`, which lesson 3's `dispatch` would catch, but the plain message is clearer.
 
+`self.messages` now holds 11 messages:
+
+```python
+self.messages == [
+    {"role": "user", "content": "In calc.py rename the function total to add_up everywhere, using edit_file. Then use write_file to create CHANGES.md with one line describing the change."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "Hv5ZQ6ZImXeVdN0fnTgkCZivAimATwJj", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "Hv5ZQ6ZImXeVdN0fnTgkCZivAimATwJj",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "bCMMeL50tbIX6IhruYrQFwIkDtplL93D", "type": "function",
+         "function": {"name": "edit_file", "arguments": "{\"path\":\"calc.py\",\"old_string\":\"total\",\"new_string\":\"add_up\",\"replace_all\":true}"}}]},
+    {"role": "tool", "tool_call_id": "bCMMeL50tbIX6IhruYrQFwIkDtplL93D",
+     "content": "Error: the file changed on disk since you last read it. Read it again before editing."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "9xGaeB974F7nqg8hhLgbqvrD6SUERYWo", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "9xGaeB974F7nqg8hhLgbqvrD6SUERYWo",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))\n     6\tprint(total([10, 20]))"},
+    {"role": "assistant", "content": "The file was updated on disk (an extra line was added), so I re-read it. Now applying the rename:", "tool_calls": [
+        {"id": "vrTaVM1iovUpEzr96wqSnsYPyUI2i1m3", "type": "function",
+         "function": {"name": "edit_file", "arguments": "{\"new_string\":\"add_up\",\"old_string\":\"total\",\"path\":\"calc.py\",\"replace_all\":true}"}}]},
+    {"role": "tool", "tool_call_id": "vrTaVM1iovUpEzr96wqSnsYPyUI2i1m3",
+     "content": "Edited calc.py (4 replacements)."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "Ff3aMDZxWxLtbIrszvxBH2K5do18GVNa", "type": "function",
+         "function": {"name": "write_file", "arguments": "{\"content\":\"Renamed the `total` function to `add_up` in calc.py (definition and all call sites).\\n\",\"path\":\"CHANGES.md\"}"}}]},
+    {"role": "tool", "tool_call_id": "Ff3aMDZxWxLtbIrszvxBH2K5do18GVNa",
+     "content": "Created CHANGES.md."},
+]
+```
+
 ## Step 10. Request 6: the model checks its work
 
 ### 10a. The request the harness sends
@@ -2388,6 +2502,44 @@ with `prompt_tokens=1632, completion_tokens=38` (`reasoning_tokens=9`).
 ### 10e. `read_file` runs
 
 It returns the edited file, all six lines with `add_up`, and `mark_read` stores the same fingerprint again, `97cc942283f0...`.
+
+`self.messages` now holds 13 messages:
+
+```python
+self.messages == [
+    {"role": "user", "content": "In calc.py rename the function total to add_up everywhere, using edit_file. Then use write_file to create CHANGES.md with one line describing the change."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "Hv5ZQ6ZImXeVdN0fnTgkCZivAimATwJj", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "Hv5ZQ6ZImXeVdN0fnTgkCZivAimATwJj",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "bCMMeL50tbIX6IhruYrQFwIkDtplL93D", "type": "function",
+         "function": {"name": "edit_file", "arguments": "{\"path\":\"calc.py\",\"old_string\":\"total\",\"new_string\":\"add_up\",\"replace_all\":true}"}}]},
+    {"role": "tool", "tool_call_id": "bCMMeL50tbIX6IhruYrQFwIkDtplL93D",
+     "content": "Error: the file changed on disk since you last read it. Read it again before editing."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "9xGaeB974F7nqg8hhLgbqvrD6SUERYWo", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "9xGaeB974F7nqg8hhLgbqvrD6SUERYWo",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))\n     6\tprint(total([10, 20]))"},
+    {"role": "assistant", "content": "The file was updated on disk (an extra line was added), so I re-read it. Now applying the rename:", "tool_calls": [
+        {"id": "vrTaVM1iovUpEzr96wqSnsYPyUI2i1m3", "type": "function",
+         "function": {"name": "edit_file", "arguments": "{\"new_string\":\"add_up\",\"old_string\":\"total\",\"path\":\"calc.py\",\"replace_all\":true}"}}]},
+    {"role": "tool", "tool_call_id": "vrTaVM1iovUpEzr96wqSnsYPyUI2i1m3",
+     "content": "Edited calc.py (4 replacements)."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "Ff3aMDZxWxLtbIrszvxBH2K5do18GVNa", "type": "function",
+         "function": {"name": "write_file", "arguments": "{\"content\":\"Renamed the `total` function to `add_up` in calc.py (definition and all call sites).\\n\",\"path\":\"CHANGES.md\"}"}}]},
+    {"role": "tool", "tool_call_id": "Ff3aMDZxWxLtbIrszvxBH2K5do18GVNa",
+     "content": "Created CHANGES.md."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "6UwTgm6OJVSO5rGG0IF2i48K5sPVWoN2", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "6UwTgm6OJVSO5rGG0IF2i48K5sPVWoN2",
+     "content": "     1\tdef add_up(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(add_up([1, 2]))\n     5\tprint(add_up([3]))\n     6\tprint(add_up([10, 20]))"},
+]
+```
 
 ## Step 11. Request 7: the answer
 
@@ -2836,6 +2988,45 @@ The reply took **1.359 s**:
 with `prompt_tokens=1732, completion_tokens=120` (`reasoning_tokens=44`). No tool calls, so the loop ends.
 
 ## Step 12. The loop ends, and the answer is printed
+
+The answer is appended, so `self.messages` ends with 14 messages:
+
+```python
+self.messages == [
+    {"role": "user", "content": "In calc.py rename the function total to add_up everywhere, using edit_file. Then use write_file to create CHANGES.md with one line describing the change."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "Hv5ZQ6ZImXeVdN0fnTgkCZivAimATwJj", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "Hv5ZQ6ZImXeVdN0fnTgkCZivAimATwJj",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "bCMMeL50tbIX6IhruYrQFwIkDtplL93D", "type": "function",
+         "function": {"name": "edit_file", "arguments": "{\"path\":\"calc.py\",\"old_string\":\"total\",\"new_string\":\"add_up\",\"replace_all\":true}"}}]},
+    {"role": "tool", "tool_call_id": "bCMMeL50tbIX6IhruYrQFwIkDtplL93D",
+     "content": "Error: the file changed on disk since you last read it. Read it again before editing."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "9xGaeB974F7nqg8hhLgbqvrD6SUERYWo", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "9xGaeB974F7nqg8hhLgbqvrD6SUERYWo",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))\n     6\tprint(total([10, 20]))"},
+    {"role": "assistant", "content": "The file was updated on disk (an extra line was added), so I re-read it. Now applying the rename:", "tool_calls": [
+        {"id": "vrTaVM1iovUpEzr96wqSnsYPyUI2i1m3", "type": "function",
+         "function": {"name": "edit_file", "arguments": "{\"new_string\":\"add_up\",\"old_string\":\"total\",\"path\":\"calc.py\",\"replace_all\":true}"}}]},
+    {"role": "tool", "tool_call_id": "vrTaVM1iovUpEzr96wqSnsYPyUI2i1m3",
+     "content": "Edited calc.py (4 replacements)."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "Ff3aMDZxWxLtbIrszvxBH2K5do18GVNa", "type": "function",
+         "function": {"name": "write_file", "arguments": "{\"content\":\"Renamed the `total` function to `add_up` in calc.py (definition and all call sites).\\n\",\"path\":\"CHANGES.md\"}"}}]},
+    {"role": "tool", "tool_call_id": "Ff3aMDZxWxLtbIrszvxBH2K5do18GVNa",
+     "content": "Created CHANGES.md."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "6UwTgm6OJVSO5rGG0IF2i48K5sPVWoN2", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "6UwTgm6OJVSO5rGG0IF2i48K5sPVWoN2",
+     "content": "     1\tdef add_up(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(add_up([1, 2]))\n     5\tprint(add_up([3]))\n     6\tprint(add_up([10, 20]))"},
+    {"role": "assistant", "content": "Done:\n\n1. **calc.py** — renamed `total` to `add_up` everywhere via `edit_file` (4 replacements: the function definition on line 1 and all three call sites). Verified the final content.\n2. **CHANGES.md** — created via `write_file` with a single line describing the change."},
+]
+```
 
 `run` returns:
 

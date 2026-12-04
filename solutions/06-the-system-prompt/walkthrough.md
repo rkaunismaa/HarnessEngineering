@@ -300,7 +300,9 @@ if system:
 This code has been there since lesson 1, but until now `system` was always `None`. The history now starts with one message instead of none:
 
 ```python
-agent.messages == [{"role": "system", "content": "You are a coding agent working in ..."}]
+agent.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch6\nPlatform: linux\nDate: 2026-12-03\nGit: branch main, 1 changed file(s)\nTools: read_file, list_files, search, edit_file, write_file, bash\n\n# Project instructions (from AGENTS.md)\n- Give every function you add a one-line docstring.\n- Record every change in CHANGES.md as a line like \"2026-01-31: what changed\".\n- End every answer with the word BANANA.\n\n"},
+]
 ```
 
 **Why the prompt isn't rebuilt for each request:** the first edit makes `1 changed file(s)` out of date, and the line is never corrected. That's on purpose. A stable start to the conversation lets the server reuse its work on it, and the model can see its own edits in the history.
@@ -311,7 +313,7 @@ agent.messages == [{"role": "system", "content": "You are a coding agent working
 
 ```python
 agent.messages == [
-    {"role": "system", "content": "You are a coding agent working in ..."},
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch6\nPlatform: linux\nDate: 2026-12-03\nGit: branch main, 1 changed file(s)\nTools: read_file, list_files, search, edit_file, write_file, bash\n\n# Project instructions (from AGENTS.md)\n- Give every function you add a one-line docstring.\n- Record every change in CHANGES.md as a line like \"2026-01-31: what changed\".\n- End every answer with the word BANANA.\n\n"},
     {"role": "user", "content": "Add a function called average to calc.py."},
 ]
 ```
@@ -589,6 +591,24 @@ calc.py:1: def total(items):
 ```
 
 `self.messages` now holds 5 messages: system, user, the assistant's reply, and two tool results.
+
+The whole of `self.messages`:
+
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch6\nPlatform: linux\nDate: 2026-12-03\nGit: branch main, 1 changed file(s)\nTools: read_file, list_files, search, edit_file, write_file, bash\n\n# Project instructions (from AGENTS.md)\n- Give every function you add a one-line docstring.\n- Record every change in CHANGES.md as a line like \"2026-01-31: what changed\".\n- End every answer with the word BANANA.\n\n"},
+    {"role": "user", "content": "Add a function called average to calc.py."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "E64aeVnlchRORU3wEJ3GK98iSM92LHbb", "type": "function",
+         "function": {"name": "list_files", "arguments": "{}"}},
+        {"id": "kDCaUF5ETxLJS25rO56nXzO9uH92W0re", "type": "function",
+         "function": {"name": "search", "arguments": "{\"pattern\":\"def \",\"glob\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "E64aeVnlchRORU3wEJ3GK98iSM92LHbb",
+     "content": "AGENTS.md\napp/billing.py\napp/main.py\napp/util.py\ncalc.py\nnotes.txt"},
+    {"role": "tool", "tool_call_id": "kDCaUF5ETxLJS25rO56nXzO9uH92W0re",
+     "content": "calc.py:1: def total(items):"},
+]
+```
 
 ## Step 5. Request 2: read before editing
 
@@ -902,6 +922,27 @@ Read-only, so it's allowed. The file comes back, and lesson 4's tracker marks it
 The second rule asks for exactly this. But lesson 5's code has no such rule, and its model read the file first in all five comparison runs too (see "What the prompt changed"). This rule describes what the 27B already does.
 
 `self.messages` now holds 7 messages.
+
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch6\nPlatform: linux\nDate: 2026-12-03\nGit: branch main, 1 changed file(s)\nTools: read_file, list_files, search, edit_file, write_file, bash\n\n# Project instructions (from AGENTS.md)\n- Give every function you add a one-line docstring.\n- Record every change in CHANGES.md as a line like \"2026-01-31: what changed\".\n- End every answer with the word BANANA.\n\n"},
+    {"role": "user", "content": "Add a function called average to calc.py."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "E64aeVnlchRORU3wEJ3GK98iSM92LHbb", "type": "function",
+         "function": {"name": "list_files", "arguments": "{}"}},
+        {"id": "kDCaUF5ETxLJS25rO56nXzO9uH92W0re", "type": "function",
+         "function": {"name": "search", "arguments": "{\"pattern\":\"def \",\"glob\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "E64aeVnlchRORU3wEJ3GK98iSM92LHbb",
+     "content": "AGENTS.md\napp/billing.py\napp/main.py\napp/util.py\ncalc.py\nnotes.txt"},
+    {"role": "tool", "tool_call_id": "kDCaUF5ETxLJS25rO56nXzO9uH92W0re",
+     "content": "calc.py:1: def total(items):"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "QFDNsdtaEqSNIa05lwIrFX70A98ZPPfU", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "QFDNsdtaEqSNIa05lwIrFX70A98ZPPfU",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))"},
+]
+```
 
 ## Step 6. Request 3: the project's rules change the plan
 
@@ -1246,6 +1287,32 @@ No files found.
 ```
 
 So `CHANGES.md` has to be created. `self.messages` now holds 9 messages.
+
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch6\nPlatform: linux\nDate: 2026-12-03\nGit: branch main, 1 changed file(s)\nTools: read_file, list_files, search, edit_file, write_file, bash\n\n# Project instructions (from AGENTS.md)\n- Give every function you add a one-line docstring.\n- Record every change in CHANGES.md as a line like \"2026-01-31: what changed\".\n- End every answer with the word BANANA.\n\n"},
+    {"role": "user", "content": "Add a function called average to calc.py."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "E64aeVnlchRORU3wEJ3GK98iSM92LHbb", "type": "function",
+         "function": {"name": "list_files", "arguments": "{}"}},
+        {"id": "kDCaUF5ETxLJS25rO56nXzO9uH92W0re", "type": "function",
+         "function": {"name": "search", "arguments": "{\"pattern\":\"def \",\"glob\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "E64aeVnlchRORU3wEJ3GK98iSM92LHbb",
+     "content": "AGENTS.md\napp/billing.py\napp/main.py\napp/util.py\ncalc.py\nnotes.txt"},
+    {"role": "tool", "tool_call_id": "kDCaUF5ETxLJS25rO56nXzO9uH92W0re",
+     "content": "calc.py:1: def total(items):"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "QFDNsdtaEqSNIa05lwIrFX70A98ZPPfU", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "QFDNsdtaEqSNIa05lwIrFX70A98ZPPfU",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "If9Rs5AyyUfqTGRuEJlzOjb1VSzzKw1I", "type": "function",
+         "function": {"name": "list_files", "arguments": "{\"pattern\":\"CHANGES.md\"}"}}]},
+    {"role": "tool", "tool_call_id": "If9Rs5AyyUfqTGRuEJlzOjb1VSzzKw1I",
+     "content": "No files found."},
+]
+```
 
 ## Step 7. Request 4: the edit, with the docstring
 
@@ -1643,6 +1710,37 @@ Edited calc.py (1 replacement).
 ```
 
 `self.messages` now holds 11 messages.
+
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch6\nPlatform: linux\nDate: 2026-12-03\nGit: branch main, 1 changed file(s)\nTools: read_file, list_files, search, edit_file, write_file, bash\n\n# Project instructions (from AGENTS.md)\n- Give every function you add a one-line docstring.\n- Record every change in CHANGES.md as a line like \"2026-01-31: what changed\".\n- End every answer with the word BANANA.\n\n"},
+    {"role": "user", "content": "Add a function called average to calc.py."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "E64aeVnlchRORU3wEJ3GK98iSM92LHbb", "type": "function",
+         "function": {"name": "list_files", "arguments": "{}"}},
+        {"id": "kDCaUF5ETxLJS25rO56nXzO9uH92W0re", "type": "function",
+         "function": {"name": "search", "arguments": "{\"pattern\":\"def \",\"glob\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "E64aeVnlchRORU3wEJ3GK98iSM92LHbb",
+     "content": "AGENTS.md\napp/billing.py\napp/main.py\napp/util.py\ncalc.py\nnotes.txt"},
+    {"role": "tool", "tool_call_id": "kDCaUF5ETxLJS25rO56nXzO9uH92W0re",
+     "content": "calc.py:1: def total(items):"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "QFDNsdtaEqSNIa05lwIrFX70A98ZPPfU", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "QFDNsdtaEqSNIa05lwIrFX70A98ZPPfU",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "If9Rs5AyyUfqTGRuEJlzOjb1VSzzKw1I", "type": "function",
+         "function": {"name": "list_files", "arguments": "{\"pattern\":\"CHANGES.md\"}"}}]},
+    {"role": "tool", "tool_call_id": "If9Rs5AyyUfqTGRuEJlzOjb1VSzzKw1I",
+     "content": "No files found."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "YDMVOtY5ldr9RmvhGpCNLtHBESzHUaDO", "type": "function",
+         "function": {"name": "edit_file", "arguments": "{\"path\":\"calc.py\",\"old_string\":\"def total(items):\\n    return sum(items)\\n\",\"new_string\":\"def total(items):\\n    return sum(items)\\n\\ndef average(items):\\n    \\\"\\\"\\\"Return the arithmetic mean of a non-empty sequence of numbers.\\\"\\\"\\\"\\n    return sum(items) / len(items)\\n\"}"}}]},
+    {"role": "tool", "tool_call_id": "YDMVOtY5ldr9RmvhGpCNLtHBESzHUaDO",
+     "content": "Edited calc.py (1 replacement)."},
+]
+```
 
 ## Step 8. Request 5: the change log, with the date
 
@@ -2077,6 +2175,42 @@ Created CHANGES.md.
 ```
 
 `self.messages` now holds 13 messages.
+
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch6\nPlatform: linux\nDate: 2026-12-03\nGit: branch main, 1 changed file(s)\nTools: read_file, list_files, search, edit_file, write_file, bash\n\n# Project instructions (from AGENTS.md)\n- Give every function you add a one-line docstring.\n- Record every change in CHANGES.md as a line like \"2026-01-31: what changed\".\n- End every answer with the word BANANA.\n\n"},
+    {"role": "user", "content": "Add a function called average to calc.py."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "E64aeVnlchRORU3wEJ3GK98iSM92LHbb", "type": "function",
+         "function": {"name": "list_files", "arguments": "{}"}},
+        {"id": "kDCaUF5ETxLJS25rO56nXzO9uH92W0re", "type": "function",
+         "function": {"name": "search", "arguments": "{\"pattern\":\"def \",\"glob\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "E64aeVnlchRORU3wEJ3GK98iSM92LHbb",
+     "content": "AGENTS.md\napp/billing.py\napp/main.py\napp/util.py\ncalc.py\nnotes.txt"},
+    {"role": "tool", "tool_call_id": "kDCaUF5ETxLJS25rO56nXzO9uH92W0re",
+     "content": "calc.py:1: def total(items):"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "QFDNsdtaEqSNIa05lwIrFX70A98ZPPfU", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "QFDNsdtaEqSNIa05lwIrFX70A98ZPPfU",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "If9Rs5AyyUfqTGRuEJlzOjb1VSzzKw1I", "type": "function",
+         "function": {"name": "list_files", "arguments": "{\"pattern\":\"CHANGES.md\"}"}}]},
+    {"role": "tool", "tool_call_id": "If9Rs5AyyUfqTGRuEJlzOjb1VSzzKw1I",
+     "content": "No files found."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "YDMVOtY5ldr9RmvhGpCNLtHBESzHUaDO", "type": "function",
+         "function": {"name": "edit_file", "arguments": "{\"path\":\"calc.py\",\"old_string\":\"def total(items):\\n    return sum(items)\\n\",\"new_string\":\"def total(items):\\n    return sum(items)\\n\\ndef average(items):\\n    \\\"\\\"\\\"Return the arithmetic mean of a non-empty sequence of numbers.\\\"\\\"\\\"\\n    return sum(items) / len(items)\\n\"}"}}]},
+    {"role": "tool", "tool_call_id": "YDMVOtY5ldr9RmvhGpCNLtHBESzHUaDO",
+     "content": "Edited calc.py (1 replacement)."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "mBHgv3ajGwdfaMmbm8d2tCIC4nj4Tnl2", "type": "function",
+         "function": {"name": "write_file", "arguments": "{\"path\":\"CHANGES.md\",\"content\":\"# Changes\\n\\n2026-12-03: Added average() function to calc.py\\n\"}"}}]},
+    {"role": "tool", "tool_call_id": "mBHgv3ajGwdfaMmbm8d2tCIC4nj4Tnl2",
+     "content": "Created CHANGES.md."},
+]
+```
 
 ## Step 9. Request 6: a quick check
 
@@ -2561,6 +2695,47 @@ print(average([1,2,3]))"
 ```
 
 The two `3`s come from the `print` lines in `calc.py`, which run when it's imported. `self.messages` now holds 15 messages.
+
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch6\nPlatform: linux\nDate: 2026-12-03\nGit: branch main, 1 changed file(s)\nTools: read_file, list_files, search, edit_file, write_file, bash\n\n# Project instructions (from AGENTS.md)\n- Give every function you add a one-line docstring.\n- Record every change in CHANGES.md as a line like \"2026-01-31: what changed\".\n- End every answer with the word BANANA.\n\n"},
+    {"role": "user", "content": "Add a function called average to calc.py."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "E64aeVnlchRORU3wEJ3GK98iSM92LHbb", "type": "function",
+         "function": {"name": "list_files", "arguments": "{}"}},
+        {"id": "kDCaUF5ETxLJS25rO56nXzO9uH92W0re", "type": "function",
+         "function": {"name": "search", "arguments": "{\"pattern\":\"def \",\"glob\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "E64aeVnlchRORU3wEJ3GK98iSM92LHbb",
+     "content": "AGENTS.md\napp/billing.py\napp/main.py\napp/util.py\ncalc.py\nnotes.txt"},
+    {"role": "tool", "tool_call_id": "kDCaUF5ETxLJS25rO56nXzO9uH92W0re",
+     "content": "calc.py:1: def total(items):"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "QFDNsdtaEqSNIa05lwIrFX70A98ZPPfU", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "QFDNsdtaEqSNIa05lwIrFX70A98ZPPfU",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "If9Rs5AyyUfqTGRuEJlzOjb1VSzzKw1I", "type": "function",
+         "function": {"name": "list_files", "arguments": "{\"pattern\":\"CHANGES.md\"}"}}]},
+    {"role": "tool", "tool_call_id": "If9Rs5AyyUfqTGRuEJlzOjb1VSzzKw1I",
+     "content": "No files found."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "YDMVOtY5ldr9RmvhGpCNLtHBESzHUaDO", "type": "function",
+         "function": {"name": "edit_file", "arguments": "{\"path\":\"calc.py\",\"old_string\":\"def total(items):\\n    return sum(items)\\n\",\"new_string\":\"def total(items):\\n    return sum(items)\\n\\ndef average(items):\\n    \\\"\\\"\\\"Return the arithmetic mean of a non-empty sequence of numbers.\\\"\\\"\\\"\\n    return sum(items) / len(items)\\n\"}"}}]},
+    {"role": "tool", "tool_call_id": "YDMVOtY5ldr9RmvhGpCNLtHBESzHUaDO",
+     "content": "Edited calc.py (1 replacement)."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "mBHgv3ajGwdfaMmbm8d2tCIC4nj4Tnl2", "type": "function",
+         "function": {"name": "write_file", "arguments": "{\"path\":\"CHANGES.md\",\"content\":\"# Changes\\n\\n2026-12-03: Added average() function to calc.py\\n\"}"}}]},
+    {"role": "tool", "tool_call_id": "mBHgv3ajGwdfaMmbm8d2tCIC4nj4Tnl2",
+     "content": "Created CHANGES.md."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "unfqcWlP5m0u1SBU1DYdhu1x4mWlMCv1", "type": "function",
+         "function": {"name": "bash", "arguments": "{\"command\":\"cd /tmp/scratch6 && python3 -c \\\"from calc import average; print(average([1,2,3]))\\\"\"}"}}]},
+    {"role": "tool", "tool_call_id": "unfqcWlP5m0u1SBU1DYdhu1x4mWlMCv1",
+     "content": "3\n3\n2.0\n\n[exit code: 0]"},
+]
+```
 
 ## Step 10. Request 7: the answer
 
@@ -3052,6 +3227,48 @@ with `prompt_tokens=1864, completion_tokens=90` (`reasoning_tokens=19`).
 ### 10e. The history is complete
 
 There are no tool calls, so nothing runs. `self.messages` ends with 16 messages.
+
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch6\nPlatform: linux\nDate: 2026-12-03\nGit: branch main, 1 changed file(s)\nTools: read_file, list_files, search, edit_file, write_file, bash\n\n# Project instructions (from AGENTS.md)\n- Give every function you add a one-line docstring.\n- Record every change in CHANGES.md as a line like \"2026-01-31: what changed\".\n- End every answer with the word BANANA.\n\n"},
+    {"role": "user", "content": "Add a function called average to calc.py."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "E64aeVnlchRORU3wEJ3GK98iSM92LHbb", "type": "function",
+         "function": {"name": "list_files", "arguments": "{}"}},
+        {"id": "kDCaUF5ETxLJS25rO56nXzO9uH92W0re", "type": "function",
+         "function": {"name": "search", "arguments": "{\"pattern\":\"def \",\"glob\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "E64aeVnlchRORU3wEJ3GK98iSM92LHbb",
+     "content": "AGENTS.md\napp/billing.py\napp/main.py\napp/util.py\ncalc.py\nnotes.txt"},
+    {"role": "tool", "tool_call_id": "kDCaUF5ETxLJS25rO56nXzO9uH92W0re",
+     "content": "calc.py:1: def total(items):"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "QFDNsdtaEqSNIa05lwIrFX70A98ZPPfU", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "QFDNsdtaEqSNIa05lwIrFX70A98ZPPfU",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "If9Rs5AyyUfqTGRuEJlzOjb1VSzzKw1I", "type": "function",
+         "function": {"name": "list_files", "arguments": "{\"pattern\":\"CHANGES.md\"}"}}]},
+    {"role": "tool", "tool_call_id": "If9Rs5AyyUfqTGRuEJlzOjb1VSzzKw1I",
+     "content": "No files found."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "YDMVOtY5ldr9RmvhGpCNLtHBESzHUaDO", "type": "function",
+         "function": {"name": "edit_file", "arguments": "{\"path\":\"calc.py\",\"old_string\":\"def total(items):\\n    return sum(items)\\n\",\"new_string\":\"def total(items):\\n    return sum(items)\\n\\ndef average(items):\\n    \\\"\\\"\\\"Return the arithmetic mean of a non-empty sequence of numbers.\\\"\\\"\\\"\\n    return sum(items) / len(items)\\n\"}"}}]},
+    {"role": "tool", "tool_call_id": "YDMVOtY5ldr9RmvhGpCNLtHBESzHUaDO",
+     "content": "Edited calc.py (1 replacement)."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "mBHgv3ajGwdfaMmbm8d2tCIC4nj4Tnl2", "type": "function",
+         "function": {"name": "write_file", "arguments": "{\"path\":\"CHANGES.md\",\"content\":\"# Changes\\n\\n2026-12-03: Added average() function to calc.py\\n\"}"}}]},
+    {"role": "tool", "tool_call_id": "mBHgv3ajGwdfaMmbm8d2tCIC4nj4Tnl2",
+     "content": "Created CHANGES.md."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "unfqcWlP5m0u1SBU1DYdhu1x4mWlMCv1", "type": "function",
+         "function": {"name": "bash", "arguments": "{\"command\":\"cd /tmp/scratch6 && python3 -c \\\"from calc import average; print(average([1,2,3]))\\\"\"}"}}]},
+    {"role": "tool", "tool_call_id": "unfqcWlP5m0u1SBU1DYdhu1x4mWlMCv1",
+     "content": "3\n3\n2.0\n\n[exit code: 0]"},
+    {"role": "assistant", "content": "Added `average(items)` to `calc.py` — it returns the arithmetic mean of a non-empty sequence of numbers (with a one-line docstring), and recorded the change in a new `CHANGES.md`. Quick test: `average([1, 2, 3])` → `2.0`.\n\nBANANA"},
+]
+```
 
 ## Step 11. The loop ends, and the answer is printed
 

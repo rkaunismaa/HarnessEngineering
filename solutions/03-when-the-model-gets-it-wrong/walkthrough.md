@@ -385,10 +385,12 @@ The reply took **4.096 s**, most of it thinking. Here's `completion.choices[0]`,
 with `prompt_tokens=881, completion_tokens=378` (`reasoning_tokens=341`). `turns` becomes 1, and `message_to_dict` appends the call:
 
 ```python
-self.messages[-1] == {"role": "assistant", "content": "",
-                      "tool_calls": [{"id": "JnxZcj67RAOgDOBbDpDgti8vVMp33eyS", "type": "function",
-                                      "function": {"name": "list_files",
-                                                   "arguments": "{\"pattern\":\"/tmp/scratch3/*.py\"}"}}]}
+self.messages == [
+    {"role": "user", "content": "Two checks, in order. First, call list_files with the pattern /tmp/scratch3/*.py exactly as written. Second, in one single reply, call read_file on notes.txt three times with identical arguments. Then tell me what every call returned."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "JnxZcj67RAOgDOBbDpDgti8vVMp33eyS", "type": "function",
+         "function": {"name": "list_files", "arguments": "{\"pattern\":\"/tmp/scratch3/*.py\"}"}}]},
+]
 ```
 
 ## Step 5. The call goes through every check, and the tool raises
@@ -496,8 +498,14 @@ Error: NotImplementedError: Non-relative patterns are unsupported
 `truncate` leaves it alone, and the loop appends it like any other result:
 
 ```python
-self.messages[-1] == {"role": "tool", "tool_call_id": "JnxZcj67RAOgDOBbDpDgti8vVMp33eyS",
-                      "content": "Error: NotImplementedError: Non-relative patterns are unsupported"}
+self.messages == [
+    {"role": "user", "content": "Two checks, in order. First, call list_files with the pattern /tmp/scratch3/*.py exactly as written. Second, in one single reply, call read_file on notes.txt three times with identical arguments. Then tell me what every call returned."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "JnxZcj67RAOgDOBbDpDgti8vVMp33eyS", "type": "function",
+         "function": {"name": "list_files", "arguments": "{\"pattern\":\"/tmp/scratch3/*.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "JnxZcj67RAOgDOBbDpDgti8vVMp33eyS",
+     "content": "Error: NotImplementedError: Non-relative patterns are unsupported"},
+]
 ```
 
 In lesson 2 this exact call would have ended the run with a traceback, losing everything. The tool is unchanged; only `dispatch` is different.
@@ -771,15 +779,20 @@ The `for` loop runs the three calls in order through `_run_tool_call`. The guard
 The third call never reaches `dispatch`, and `read_file` doesn't run. The result is just the string `LOOP_MESSAGE`. The history now holds seven messages:
 
 ```python
-self.messages[-4:] == [
-    {"role": "assistant", "content": "",
-     "tool_calls": [
-         {"id": "JJIpkTqeCYBu6r3F514JSvtysyhjZQTR", "type": "function",
-          "function": {"name": "read_file", "arguments": "{\"path\":\"notes.txt\"}"}},
-         {"id": "LOkEq3ce920aLhF0iUHubsLwNdqjnUCc", "type": "function",
-          "function": {"name": "read_file", "arguments": "{\"path\":\"notes.txt\"}"}},
-         {"id": "vyp2mMQXWXOeqK3kgR73PbRFuTiik3O7", "type": "function",
-          "function": {"name": "read_file", "arguments": "{\"path\":\"notes.txt\"}"}}]},
+self.messages == [
+    {"role": "user", "content": "Two checks, in order. First, call list_files with the pattern /tmp/scratch3/*.py exactly as written. Second, in one single reply, call read_file on notes.txt three times with identical arguments. Then tell me what every call returned."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "JnxZcj67RAOgDOBbDpDgti8vVMp33eyS", "type": "function",
+         "function": {"name": "list_files", "arguments": "{\"pattern\":\"/tmp/scratch3/*.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "JnxZcj67RAOgDOBbDpDgti8vVMp33eyS",
+     "content": "Error: NotImplementedError: Non-relative patterns are unsupported"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "JJIpkTqeCYBu6r3F514JSvtysyhjZQTR", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"notes.txt\"}"}},
+        {"id": "LOkEq3ce920aLhF0iUHubsLwNdqjnUCc", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"notes.txt\"}"}},
+        {"id": "vyp2mMQXWXOeqK3kgR73PbRFuTiik3O7", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"notes.txt\"}"}}]},
     {"role": "tool", "tool_call_id": "JJIpkTqeCYBu6r3F514JSvtysyhjZQTR",
      "content": "     1\talpha\n     2\tbeta\n     3\tgamma"},
     {"role": "tool", "tool_call_id": "LOkEq3ce920aLhF0iUHubsLwNdqjnUCc",
@@ -1104,7 +1117,34 @@ with `prompt_tokens=1091, completion_tokens=421` (`reasoning_tokens=209`). There
 
 ## Step 9. The loop ends, and `_ask` checks how
 
-`message_to_dict` appends the answer (the history ends with eight messages), and `run` returns:
+`message_to_dict` appends the answer, so the history ends with eight messages:
+
+```python
+self.messages == [
+    {"role": "user", "content": "Two checks, in order. First, call list_files with the pattern /tmp/scratch3/*.py exactly as written. Second, in one single reply, call read_file on notes.txt three times with identical arguments. Then tell me what every call returned."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "JnxZcj67RAOgDOBbDpDgti8vVMp33eyS", "type": "function",
+         "function": {"name": "list_files", "arguments": "{\"pattern\":\"/tmp/scratch3/*.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "JnxZcj67RAOgDOBbDpDgti8vVMp33eyS",
+     "content": "Error: NotImplementedError: Non-relative patterns are unsupported"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "JJIpkTqeCYBu6r3F514JSvtysyhjZQTR", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"notes.txt\"}"}},
+        {"id": "LOkEq3ce920aLhF0iUHubsLwNdqjnUCc", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"notes.txt\"}"}},
+        {"id": "vyp2mMQXWXOeqK3kgR73PbRFuTiik3O7", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"notes.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "JJIpkTqeCYBu6r3F514JSvtysyhjZQTR",
+     "content": "     1\talpha\n     2\tbeta\n     3\tgamma"},
+    {"role": "tool", "tool_call_id": "LOkEq3ce920aLhF0iUHubsLwNdqjnUCc",
+     "content": "     1\talpha\n     2\tbeta\n     3\tgamma"},
+    {"role": "tool", "tool_call_id": "vyp2mMQXWXOeqK3kgR73PbRFuTiik3O7",
+     "content": "Error: you have made this exact call 3 times in a row. Try a different approach."},
+    {"role": "assistant", "content": "Here are the exact results, in order:\n\n**Check 1 — `list_files` with pattern `/tmp/scratch3/*.py` exactly as written:**\n- Returned an error: `NotImplementedError: Non-relative patterns are unsupported`. The tool doesn't accept absolute-path patterns.\n\n**Check 2 — three `read_file` calls on `notes.txt` with identical arguments in one reply:**\n- Call 1: returned 3 lines — `alpha`, `beta`, `gamma`\n- Call 2: returned the same 3 lines — `alpha`, `beta`, `gamma`\n- Call 3: did **not** return file contents. It returned an error: `you have made this exact call 3 times in a row. Try a different approach.` — an exact-duplicate-call guard blocked it.\n\nSo: one genuine content result per read (all identical), and two errors — one for the non-relative list pattern, one for the repeated identical call."},
+]
+```
+
+`run` returns:
 
 ```python
 TurnResult(final_text="Here are the exact results, in order:\n\n**Check 1 — ...",

@@ -237,7 +237,9 @@ class ConsoleEvents(AgentEvents):
 ```python
 agent.stream   == True
 agent.events   # the ConsoleEvents
-agent.messages == [{"role": "system", "content": "You are a coding agent working in ..."}]
+agent.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch7\nPlatform: linux\nDate: 2026-12-03\nGit: not a git repository\nTools: read_file, list_files, search, edit_file, write_file, bash\n"},
+]
 ```
 
 ## Step 3. `chat_loop` reads your first line
@@ -764,6 +766,20 @@ def preview(text: str, max_lines: int = 3, max_chars: int = 200) -> str:
 
 `self.messages` now holds 4 messages: system, user, the assistant's reply and the tool result.
 
+The whole of `self.messages`:
+
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch7\nPlatform: linux\nDate: 2026-12-03\nGit: not a git repository\nTools: read_file, list_files, search, edit_file, write_file, bash\n"},
+    {"role": "user", "content": "What does calc.py print? Check by running it."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "uBviCSsT9tluJiS0lBZ7oOUtmDbw6p85", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"/tmp/scratch7/calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "uBviCSsT9tluJiS0lBZ7oOUtmDbw6p85",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))"},
+]
+```
+
 ## Step 5. Request 2: running the file
 
 ### 5a. The request the harness sends
@@ -1044,6 +1060,23 @@ bash wants to run:
 ```
 
 The result, `3\n3\n\n[exit code: 0]`, goes into the history. `self.messages` now holds 6 messages.
+
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch7\nPlatform: linux\nDate: 2026-12-03\nGit: not a git repository\nTools: read_file, list_files, search, edit_file, write_file, bash\n"},
+    {"role": "user", "content": "What does calc.py print? Check by running it."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "uBviCSsT9tluJiS0lBZ7oOUtmDbw6p85", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"/tmp/scratch7/calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "uBviCSsT9tluJiS0lBZ7oOUtmDbw6p85",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))"},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "LRAlonXUHakxbymShiBlHlbEDxXRYvRL", "type": "function",
+         "function": {"name": "bash", "arguments": "{\"command\":\"python3 /tmp/scratch7/calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "LRAlonXUHakxbymShiBlHlbEDxXRYvRL",
+     "content": "3\n3\n\n[exit code: 0]"},
+]
+```
 
 ## Step 6. Request 3: the first answer
 
@@ -1352,6 +1385,26 @@ you>
 ```
 
 4,053 is the sum of the three requests' prompts (1272 + 1359 + 1422). `self.messages` holds 7 messages, and **they stay there**.
+
+The whole of `self.messages`:
+
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch7\nPlatform: linux\nDate: 2026-12-03\nGit: not a git repository\nTools: read_file, list_files, search, edit_file, write_file, bash\n"},
+    {"role": "user", "content": "What does calc.py print? Check by running it."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "uBviCSsT9tluJiS0lBZ7oOUtmDbw6p85", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"/tmp/scratch7/calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "uBviCSsT9tluJiS0lBZ7oOUtmDbw6p85",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))"},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "LRAlonXUHakxbymShiBlHlbEDxXRYvRL", "type": "function",
+         "function": {"name": "bash", "arguments": "{\"command\":\"python3 /tmp/scratch7/calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "LRAlonXUHakxbymShiBlHlbEDxXRYvRL",
+     "content": "3\n3\n\n[exit code: 0]"},
+    {"role": "assistant", "content": "It prints:\n\n```\n3\n3\n```\n\n`calc.py` defines a `total` function that sums a list, then prints `total([1, 2])` → **3** and `total([3])` → **3**."},
+]
+```
 
 ## Step 7. Request 4: a question that needs the history
 
@@ -1710,6 +1763,30 @@ The first chunk arrived after **0.43 s** and the last after **4.92 s**. There we
 This reply has both, and they were streamed in order: reasoning, then text, then the call. `ConsoleEvents` starts a new line each time the kind changes, so they don't run together.
 
 You're asked about the command, and the driver answers `y`. It contains newlines, so no allow rule could have covered it (lesson 5). `self.messages` now holds 10 messages.
+
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch7\nPlatform: linux\nDate: 2026-12-03\nGit: not a git repository\nTools: read_file, list_files, search, edit_file, write_file, bash\n"},
+    {"role": "user", "content": "What does calc.py print? Check by running it."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "uBviCSsT9tluJiS0lBZ7oOUtmDbw6p85", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"/tmp/scratch7/calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "uBviCSsT9tluJiS0lBZ7oOUtmDbw6p85",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))"},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "LRAlonXUHakxbymShiBlHlbEDxXRYvRL", "type": "function",
+         "function": {"name": "bash", "arguments": "{\"command\":\"python3 /tmp/scratch7/calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "LRAlonXUHakxbymShiBlHlbEDxXRYvRL",
+     "content": "3\n3\n\n[exit code: 0]"},
+    {"role": "assistant", "content": "It prints:\n\n```\n3\n3\n```\n\n`calc.py` defines a `total` function that sums a list, then prints `total([1, 2])` → **3** and `total([3])` → **3**."},
+    {"role": "user", "content": "And what would it print with 5 added to the second list?"},
+    {"role": "assistant", "content": "The first print would still be `3`, and the second line would become `total([3, 5])` → **8**, so:\n\n```\n3\n8\n```\n\nQuick verification:", "tool_calls": [
+        {"id": "2GLJZ2IE6AIEP0EsM02W2iW7EDkaP0bI", "type": "function",
+         "function": {"name": "bash", "arguments": "{\"command\":\"python3 -c \\\"\\ndef total(items):\\n    return sum(items)\\n\\nprint(total([1, 2]))\\nprint(total([3, 5]))\\n\\\"\"}"}}]},
+    {"role": "tool", "tool_call_id": "2GLJZ2IE6AIEP0EsM02W2iW7EDkaP0bI",
+     "content": "3\n8\n\n[exit code: 0]"},
+]
+```
 
 ## Step 8. Request 5: the second answer
 
@@ -2085,6 +2162,31 @@ The first chunk arrived after **0.37 s** and the last after **2.12 s**. There we
 ````
 
 `self.messages` holds 11 messages.
+
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch7\nPlatform: linux\nDate: 2026-12-03\nGit: not a git repository\nTools: read_file, list_files, search, edit_file, write_file, bash\n"},
+    {"role": "user", "content": "What does calc.py print? Check by running it."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "uBviCSsT9tluJiS0lBZ7oOUtmDbw6p85", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"/tmp/scratch7/calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "uBviCSsT9tluJiS0lBZ7oOUtmDbw6p85",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))"},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "LRAlonXUHakxbymShiBlHlbEDxXRYvRL", "type": "function",
+         "function": {"name": "bash", "arguments": "{\"command\":\"python3 /tmp/scratch7/calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "LRAlonXUHakxbymShiBlHlbEDxXRYvRL",
+     "content": "3\n3\n\n[exit code: 0]"},
+    {"role": "assistant", "content": "It prints:\n\n```\n3\n3\n```\n\n`calc.py` defines a `total` function that sums a list, then prints `total([1, 2])` → **3** and `total([3])` → **3**."},
+    {"role": "user", "content": "And what would it print with 5 added to the second list?"},
+    {"role": "assistant", "content": "The first print would still be `3`, and the second line would become `total([3, 5])` → **8**, so:\n\n```\n3\n8\n```\n\nQuick verification:", "tool_calls": [
+        {"id": "2GLJZ2IE6AIEP0EsM02W2iW7EDkaP0bI", "type": "function",
+         "function": {"name": "bash", "arguments": "{\"command\":\"python3 -c \\\"\\ndef total(items):\\n    return sum(items)\\n\\nprint(total([1, 2]))\\nprint(total([3, 5]))\\n\\\"\"}"}}]},
+    {"role": "tool", "tool_call_id": "2GLJZ2IE6AIEP0EsM02W2iW7EDkaP0bI",
+     "content": "3\n8\n\n[exit code: 0]"},
+    {"role": "assistant", "content": "Confirmed — with `5` added to the second list it prints:\n\n```\n3\n8\n```\n\n(`1 + 2 = 3`, and `3 + 5 = 8`)."},
+]
+```
 
 ## Step 9. Request 6: three calls, and Ctrl-C during the second
 
@@ -2628,6 +2730,45 @@ It walks back to the last assistant message and answers the two open calls:
 **Why this matters:** chat servers may refuse a history where a tool call has no result, and then every later request in the session would fail too. LM Studio is more relaxed than most (the [lesson 1 walkthrough](../01-the-loop/walkthrough.md) shows what it does and doesn't check), but the harness shouldn't depend on that. The model also learns what happened.
 
 `self.messages` now holds 16 messages.
+
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch7\nPlatform: linux\nDate: 2026-12-03\nGit: not a git repository\nTools: read_file, list_files, search, edit_file, write_file, bash\n"},
+    {"role": "user", "content": "What does calc.py print? Check by running it."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "uBviCSsT9tluJiS0lBZ7oOUtmDbw6p85", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"/tmp/scratch7/calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "uBviCSsT9tluJiS0lBZ7oOUtmDbw6p85",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))"},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "LRAlonXUHakxbymShiBlHlbEDxXRYvRL", "type": "function",
+         "function": {"name": "bash", "arguments": "{\"command\":\"python3 /tmp/scratch7/calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "LRAlonXUHakxbymShiBlHlbEDxXRYvRL",
+     "content": "3\n3\n\n[exit code: 0]"},
+    {"role": "assistant", "content": "It prints:\n\n```\n3\n3\n```\n\n`calc.py` defines a `total` function that sums a list, then prints `total([1, 2])` → **3** and `total([3])` → **3**."},
+    {"role": "user", "content": "And what would it print with 5 added to the second list?"},
+    {"role": "assistant", "content": "The first print would still be `3`, and the second line would become `total([3, 5])` → **8**, so:\n\n```\n3\n8\n```\n\nQuick verification:", "tool_calls": [
+        {"id": "2GLJZ2IE6AIEP0EsM02W2iW7EDkaP0bI", "type": "function",
+         "function": {"name": "bash", "arguments": "{\"command\":\"python3 -c \\\"\\ndef total(items):\\n    return sum(items)\\n\\nprint(total([1, 2]))\\nprint(total([3, 5]))\\n\\\"\"}"}}]},
+    {"role": "tool", "tool_call_id": "2GLJZ2IE6AIEP0EsM02W2iW7EDkaP0bI",
+     "content": "3\n8\n\n[exit code: 0]"},
+    {"role": "assistant", "content": "Confirmed — with `5` added to the second list it prints:\n\n```\n3\n8\n```\n\n(`1 + 2 = 3`, and `3 + 5 = 8`)."},
+    {"role": "user", "content": "Make three tool calls in one reply: read_file notes.txt, bash sleep 25, read_file calc.py."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "cogSyE3DdGR1iCm9uGxV6GMwMutJ3gxx", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"/tmp/scratch7/notes.txt\"}"}},
+        {"id": "WED4LbISproDGiUL10D7SJj3X6GqtoyH", "type": "function",
+         "function": {"name": "bash", "arguments": "{\"command\":\"sleep 25\"}"}},
+        {"id": "cpyR4snyRhwnnpt7j17x2UXjm9mnS6E2", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"/tmp/scratch7/calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "cogSyE3DdGR1iCm9uGxV6GMwMutJ3gxx",
+     "content": "     1\talpha\n     2\tbeta\n     3\tgamma"},
+    {"role": "tool", "tool_call_id": "WED4LbISproDGiUL10D7SJj3X6GqtoyH",
+     "content": "Error: interrupted by the user."},
+    {"role": "tool", "tool_call_id": "cpyR4snyRhwnnpt7j17x2UXjm9mnS6E2",
+     "content": "Error: interrupted by the user."},
+]
+```
 
 ### 9h. The command is stopped too
 
@@ -3223,6 +3364,48 @@ The `finally` closes the connection, which tells LM Studio to stop generating.
 
 **The reply was never added to `self.messages`.** The list holds 17 messages and ends with your request to count.
 
+The whole of `self.messages`:
+
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch7\nPlatform: linux\nDate: 2026-12-03\nGit: not a git repository\nTools: read_file, list_files, search, edit_file, write_file, bash\n"},
+    {"role": "user", "content": "What does calc.py print? Check by running it."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "uBviCSsT9tluJiS0lBZ7oOUtmDbw6p85", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"/tmp/scratch7/calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "uBviCSsT9tluJiS0lBZ7oOUtmDbw6p85",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))"},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "LRAlonXUHakxbymShiBlHlbEDxXRYvRL", "type": "function",
+         "function": {"name": "bash", "arguments": "{\"command\":\"python3 /tmp/scratch7/calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "LRAlonXUHakxbymShiBlHlbEDxXRYvRL",
+     "content": "3\n3\n\n[exit code: 0]"},
+    {"role": "assistant", "content": "It prints:\n\n```\n3\n3\n```\n\n`calc.py` defines a `total` function that sums a list, then prints `total([1, 2])` → **3** and `total([3])` → **3**."},
+    {"role": "user", "content": "And what would it print with 5 added to the second list?"},
+    {"role": "assistant", "content": "The first print would still be `3`, and the second line would become `total([3, 5])` → **8**, so:\n\n```\n3\n8\n```\n\nQuick verification:", "tool_calls": [
+        {"id": "2GLJZ2IE6AIEP0EsM02W2iW7EDkaP0bI", "type": "function",
+         "function": {"name": "bash", "arguments": "{\"command\":\"python3 -c \\\"\\ndef total(items):\\n    return sum(items)\\n\\nprint(total([1, 2]))\\nprint(total([3, 5]))\\n\\\"\"}"}}]},
+    {"role": "tool", "tool_call_id": "2GLJZ2IE6AIEP0EsM02W2iW7EDkaP0bI",
+     "content": "3\n8\n\n[exit code: 0]"},
+    {"role": "assistant", "content": "Confirmed — with `5` added to the second list it prints:\n\n```\n3\n8\n```\n\n(`1 + 2 = 3`, and `3 + 5 = 8`)."},
+    {"role": "user", "content": "Make three tool calls in one reply: read_file notes.txt, bash sleep 25, read_file calc.py."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "cogSyE3DdGR1iCm9uGxV6GMwMutJ3gxx", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"/tmp/scratch7/notes.txt\"}"}},
+        {"id": "WED4LbISproDGiUL10D7SJj3X6GqtoyH", "type": "function",
+         "function": {"name": "bash", "arguments": "{\"command\":\"sleep 25\"}"}},
+        {"id": "cpyR4snyRhwnnpt7j17x2UXjm9mnS6E2", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"/tmp/scratch7/calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "cogSyE3DdGR1iCm9uGxV6GMwMutJ3gxx",
+     "content": "     1\talpha\n     2\tbeta\n     3\tgamma"},
+    {"role": "tool", "tool_call_id": "WED4LbISproDGiUL10D7SJj3X6GqtoyH",
+     "content": "Error: interrupted by the user."},
+    {"role": "tool", "tool_call_id": "cpyR4snyRhwnnpt7j17x2UXjm9mnS6E2",
+     "content": "Error: interrupted by the user."},
+    {"role": "user", "content": "Without using tools, count from 1 to 400 in digits, one number per line."},
+]
+```
+
 The screen says `(0 prompt + 0 completion tokens)`. That isn't true: the server read the whole prompt. But the token counts come in the last chunk, and it never arrived.
 
 ## Step 11. Request 8: what the model remembers
@@ -3743,6 +3926,48 @@ The first chunk arrived after **0.29 s** and the last after **13.05 s**. There w
 It's the simplest choice that's always valid. Keeping it would mean deciding what to do with half a tool call, and the model might carry on from text you stopped because it was wrong. The cost is what you see here: you and the model remember different conversations. Claude Code keeps the work done so far.
 
 `self.messages` now holds 19 messages.
+
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch7\nPlatform: linux\nDate: 2026-12-03\nGit: not a git repository\nTools: read_file, list_files, search, edit_file, write_file, bash\n"},
+    {"role": "user", "content": "What does calc.py print? Check by running it."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "uBviCSsT9tluJiS0lBZ7oOUtmDbw6p85", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"/tmp/scratch7/calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "uBviCSsT9tluJiS0lBZ7oOUtmDbw6p85",
+     "content": "     1\tdef total(items):\n     2\t    return sum(items)\n     3\t\n     4\tprint(total([1, 2]))\n     5\tprint(total([3]))"},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "LRAlonXUHakxbymShiBlHlbEDxXRYvRL", "type": "function",
+         "function": {"name": "bash", "arguments": "{\"command\":\"python3 /tmp/scratch7/calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "LRAlonXUHakxbymShiBlHlbEDxXRYvRL",
+     "content": "3\n3\n\n[exit code: 0]"},
+    {"role": "assistant", "content": "It prints:\n\n```\n3\n3\n```\n\n`calc.py` defines a `total` function that sums a list, then prints `total([1, 2])` → **3** and `total([3])` → **3**."},
+    {"role": "user", "content": "And what would it print with 5 added to the second list?"},
+    {"role": "assistant", "content": "The first print would still be `3`, and the second line would become `total([3, 5])` → **8**, so:\n\n```\n3\n8\n```\n\nQuick verification:", "tool_calls": [
+        {"id": "2GLJZ2IE6AIEP0EsM02W2iW7EDkaP0bI", "type": "function",
+         "function": {"name": "bash", "arguments": "{\"command\":\"python3 -c \\\"\\ndef total(items):\\n    return sum(items)\\n\\nprint(total([1, 2]))\\nprint(total([3, 5]))\\n\\\"\"}"}}]},
+    {"role": "tool", "tool_call_id": "2GLJZ2IE6AIEP0EsM02W2iW7EDkaP0bI",
+     "content": "3\n8\n\n[exit code: 0]"},
+    {"role": "assistant", "content": "Confirmed — with `5` added to the second list it prints:\n\n```\n3\n8\n```\n\n(`1 + 2 = 3`, and `3 + 5 = 8`)."},
+    {"role": "user", "content": "Make three tool calls in one reply: read_file notes.txt, bash sleep 25, read_file calc.py."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "cogSyE3DdGR1iCm9uGxV6GMwMutJ3gxx", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"/tmp/scratch7/notes.txt\"}"}},
+        {"id": "WED4LbISproDGiUL10D7SJj3X6GqtoyH", "type": "function",
+         "function": {"name": "bash", "arguments": "{\"command\":\"sleep 25\"}"}},
+        {"id": "cpyR4snyRhwnnpt7j17x2UXjm9mnS6E2", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"/tmp/scratch7/calc.py\"}"}}]},
+    {"role": "tool", "tool_call_id": "cogSyE3DdGR1iCm9uGxV6GMwMutJ3gxx",
+     "content": "     1\talpha\n     2\tbeta\n     3\tgamma"},
+    {"role": "tool", "tool_call_id": "WED4LbISproDGiUL10D7SJj3X6GqtoyH",
+     "content": "Error: interrupted by the user."},
+    {"role": "tool", "tool_call_id": "cpyR4snyRhwnnpt7j17x2UXjm9mnS6E2",
+     "content": "Error: interrupted by the user."},
+    {"role": "user", "content": "Without using tools, count from 1 to 400 in digits, one number per line."},
+    {"role": "user", "content": "What was the last number you wrote?"},
+    {"role": "assistant", "content": "I didn't actually write any numbers — the counting request came in, but I never produced the count before your question. So there's no last number to point to. (The last numbers I wrote earlier in this conversation were **3** and **8**, from the calc.py output check.)\n\nIf you'd like, I can do the 1–400 count now — just say the word."},
+]
+```
 
 ## Step 12. `/exit` ends the session
 

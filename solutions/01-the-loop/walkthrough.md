@@ -611,9 +611,9 @@ The history now holds two messages:
 ```python
 self.messages == [
     {"role": "user", "content": "Read notes.txt and tell me the second line."},
-    {"role": "assistant", "content": "",
-     "tool_calls": [{"id": "NjEGrSVpJI62A3prAUEKetjto8EcAjJj", "type": "function",
-                     "function": {"name": "read_file", "arguments": "{\"path\":\"notes.txt\"}"}}]},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "NjEGrSVpJI62A3prAUEKetjto8EcAjJj", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"notes.txt\"}"}}]},
 ]
 ```
 
@@ -673,7 +673,9 @@ The loop wraps that in a `tool` message carrying **the same id** as the call, an
 ```python
 self.messages == [
     {"role": "user", "content": "Read notes.txt and tell me the second line."},
-    {"role": "assistant", "content": "", "tool_calls": [{"id": "NjEGrSVp...", ...}]},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "NjEGrSVpJI62A3prAUEKetjto8EcAjJj", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"notes.txt\"}"}}]},
     {"role": "tool", "tool_call_id": "NjEGrSVpJI62A3prAUEKetjto8EcAjJj",
      "content": "     1\talpha\n     2\tbeta\n     3\tgamma"},
 ]
@@ -922,8 +924,11 @@ Before returning, `_request` appends the second log line: time `2026-11-28T17:18
 ```python
 self.messages == [
     {"role": "user", "content": "Read notes.txt and tell me the second line."},
-    {"role": "assistant", "content": "", "tool_calls": [...read_file...]},
-    {"role": "tool", "tool_call_id": "NjEGrSVp...", "content": "     1\talpha\n..."},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "NjEGrSVpJI62A3prAUEKetjto8EcAjJj", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"notes.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "NjEGrSVpJI62A3prAUEKetjto8EcAjJj",
+     "content": "     1\talpha\n     2\tbeta\n     3\tgamma"},
     {"role": "assistant", "content": "The second line of notes.txt is: **beta**"},
 ]
 ```

@@ -213,6 +213,13 @@ It's crude: about four characters per token. It's used only for text the server 
 
 `chat_loop` reads it and calls `run` (lesson 7). The history is the system message and your question.
 
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch8\nPlatform: linux\nDate: 2026-12-04\nGit: not a git repository\nTools: read_file, list_files, search, edit_file, write_file, bash\n"},
+    {"role": "user", "content": "Read the whole of orders-01.txt, then tell me its last line."},
+]
+```
+
 ## Step 4. Request 1: find the file
 
 ### 4a. Before the request: is there room?
@@ -451,6 +458,20 @@ The reply took **1.127 s**, with `prompt_tokens=1278, completion_tokens=65`. The
 ```
 
 `self.messages` now holds 4 messages. The server said this request was 1,278 tokens, and the harness had guessed 160. The guess counts only `messages`, not the six tool schemas, which are most of the prompt. From now on there's an exact number to start from.
+
+The whole of `self.messages`:
+
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch8\nPlatform: linux\nDate: 2026-12-04\nGit: not a git repository\nTools: read_file, list_files, search, edit_file, write_file, bash\n"},
+    {"role": "user", "content": "Read the whole of orders-01.txt, then tell me its last line."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "bG96n762wnAd2elpCbveyxXx69LeMbqZ", "type": "function",
+         "function": {"name": "list_files", "arguments": "{\"pattern\":\"**/orders-01.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "bG96n762wnAd2elpCbveyxXx69LeMbqZ",
+     "content": "orders-01.txt"},
+]
+```
 
 ## Step 5. Request 2: read it
 
@@ -723,6 +744,23 @@ The reply took **0.725 s**, with `prompt_tokens=1332, completion_tokens=53`. The
 ```
 
 The result is 1,921 characters: 35 numbered lines. `self.messages` holds 6 messages.
+
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch8\nPlatform: linux\nDate: 2026-12-04\nGit: not a git repository\nTools: read_file, list_files, search, edit_file, write_file, bash\n"},
+    {"role": "user", "content": "Read the whole of orders-01.txt, then tell me its last line."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "bG96n762wnAd2elpCbveyxXx69LeMbqZ", "type": "function",
+         "function": {"name": "list_files", "arguments": "{\"pattern\":\"**/orders-01.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "bG96n762wnAd2elpCbveyxXx69LeMbqZ",
+     "content": "orders-01.txt"},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "5bd2OzG2Hxtt9mWRb90HnlDQAI7VlSiY", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"orders-01.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "5bd2OzG2Hxtt9mWRb90HnlDQAI7VlSiY",
+     "content": "     1\t2026-01-02  order 101  49 widgets  customer 154\n     2\t2026-01-03  order 102  86 widgets  customer 207\n     3\t2026-01-04  order 103  33 widgets  customer 260\n     4\t2026-01-05  order 104  70 widgets  customer 313\n     5\t2026-01-06  order 105  17 widgets  customer 366\n     6\t2026-01-07  order 106  54 widgets  customer 419\n     7\t2026-01-08  order 107  1 widgets  customer 472\n     8\t2026-01-09  order 108  38 widgets  customer 125\n     9\t2026-01-10  order 109  75 widgets  customer 178\n    10\t2026-01-11  order 110  22 widgets  customer 231\n    11\t2026-01-12  order 111  59 widgets  customer 284\n    12\t2026-01-13  order 112  6 widgets  customer 337\n    13\t2026-01-14  order 113  43 widgets  customer 390\n    14\t2026-01-15  order 114  80 widgets  customer 443\n    15\t2026-01-16  order 115  27 widgets  customer 496\n    16\t2026-01-17  order 116  64 widgets  customer 149\n    17\t2026-01-18  order 117  11 widgets  customer 202\n    18\t2026-01-19  order 118  48 widgets  customer 255\n    19\t2026-01-20  order 119  85 widgets  customer 308\n    20\t2026-01-21  order 120  32 widgets  customer 361\n    21\t2026-01-22  order 121  69 widgets  customer 414\n    22\t2026-01-23  order 122  16 widgets  customer 467\n    23\t2026-01-24  order 123  53 widgets  customer 120\n    24\t2026-01-25  order 124  90 widgets  customer 173\n    25\t2026-01-26  order 125  37 widgets  customer 226\n    26\t2026-01-27  order 126  74 widgets  customer 279\n    27\t2026-01-28  order 127  21 widgets  customer 332\n    28\t2026-01-01  order 128  58 widgets  customer 385\n    29\t2026-01-02  order 129  5 widgets  customer 438\n    30\t2026-01-03  order 130  42 widgets  customer 491\n    31\t2026-01-04  order 131  79 widgets  customer 144\n    32\t2026-01-05  order 132  26 widgets  customer 197\n    33\t2026-01-06  order 133  63 widgets  customer 250\n    34\t2026-01-07  order 134  10 widgets  customer 303\n    35\t2026-01-08  order 135  47 widgets  customer 356"},
+]
+```
 
 ## Step 6. Request 3: the first answer
 
@@ -1056,6 +1094,26 @@ The reply took **1.405 s**, with `prompt_tokens=2518, completion_tokens=103`. Th
 The harness estimated that the new messages would add **569** tokens. They really added **1,186** (2,518 - 1,332): twice as many. Four characters per token is about right for ordinary text, but this file is mostly digits, and numbers take far more tokens than words do. Remember this for "When it's still too long".
 
 The turn ends. `self.messages` holds 7 messages, and they all stay.
+
+The whole of `self.messages`:
+
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch8\nPlatform: linux\nDate: 2026-12-04\nGit: not a git repository\nTools: read_file, list_files, search, edit_file, write_file, bash\n"},
+    {"role": "user", "content": "Read the whole of orders-01.txt, then tell me its last line."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "bG96n762wnAd2elpCbveyxXx69LeMbqZ", "type": "function",
+         "function": {"name": "list_files", "arguments": "{\"pattern\":\"**/orders-01.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "bG96n762wnAd2elpCbveyxXx69LeMbqZ",
+     "content": "orders-01.txt"},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "5bd2OzG2Hxtt9mWRb90HnlDQAI7VlSiY", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"orders-01.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "5bd2OzG2Hxtt9mWRb90HnlDQAI7VlSiY",
+     "content": "     1\t2026-01-02  order 101  49 widgets  customer 154\n     2\t2026-01-03  order 102  86 widgets  customer 207\n     3\t2026-01-04  order 103  33 widgets  customer 260\n     4\t2026-01-05  order 104  70 widgets  customer 313\n     5\t2026-01-06  order 105  17 widgets  customer 366\n     6\t2026-01-07  order 106  54 widgets  customer 419\n     7\t2026-01-08  order 107  1 widgets  customer 472\n     8\t2026-01-09  order 108  38 widgets  customer 125\n     9\t2026-01-10  order 109  75 widgets  customer 178\n    10\t2026-01-11  order 110  22 widgets  customer 231\n    11\t2026-01-12  order 111  59 widgets  customer 284\n    12\t2026-01-13  order 112  6 widgets  customer 337\n    13\t2026-01-14  order 113  43 widgets  customer 390\n    14\t2026-01-15  order 114  80 widgets  customer 443\n    15\t2026-01-16  order 115  27 widgets  customer 496\n    16\t2026-01-17  order 116  64 widgets  customer 149\n    17\t2026-01-18  order 117  11 widgets  customer 202\n    18\t2026-01-19  order 118  48 widgets  customer 255\n    19\t2026-01-20  order 119  85 widgets  customer 308\n    20\t2026-01-21  order 120  32 widgets  customer 361\n    21\t2026-01-22  order 121  69 widgets  customer 414\n    22\t2026-01-23  order 122  16 widgets  customer 467\n    23\t2026-01-24  order 123  53 widgets  customer 120\n    24\t2026-01-25  order 124  90 widgets  customer 173\n    25\t2026-01-26  order 125  37 widgets  customer 226\n    26\t2026-01-27  order 126  74 widgets  customer 279\n    27\t2026-01-28  order 127  21 widgets  customer 332\n    28\t2026-01-01  order 128  58 widgets  customer 385\n    29\t2026-01-02  order 129  5 widgets  customer 438\n    30\t2026-01-03  order 130  42 widgets  customer 491\n    31\t2026-01-04  order 131  79 widgets  customer 144\n    32\t2026-01-05  order 132  26 widgets  customer 197\n    33\t2026-01-06  order 133  63 widgets  customer 250\n    34\t2026-01-07  order 134  10 widgets  customer 303\n    35\t2026-01-08  order 135  47 widgets  customer 356"},
+    {"role": "assistant", "content": "I've read the entire file (35 lines). The last line is:\n\n```\n2026-01-08  order 135  47 widgets  customer 356\n```"},
+]
+```
 
 ## Step 7. Request 4: the second file
 
@@ -1417,6 +1475,30 @@ The reply took **0.882 s**, with `prompt_tokens=2590, completion_tokens=61`. The
 ```
 
 `self.messages` holds 10 messages.
+
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch8\nPlatform: linux\nDate: 2026-12-04\nGit: not a git repository\nTools: read_file, list_files, search, edit_file, write_file, bash\n"},
+    {"role": "user", "content": "Read the whole of orders-01.txt, then tell me its last line."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "bG96n762wnAd2elpCbveyxXx69LeMbqZ", "type": "function",
+         "function": {"name": "list_files", "arguments": "{\"pattern\":\"**/orders-01.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "bG96n762wnAd2elpCbveyxXx69LeMbqZ",
+     "content": "orders-01.txt"},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "5bd2OzG2Hxtt9mWRb90HnlDQAI7VlSiY", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"orders-01.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "5bd2OzG2Hxtt9mWRb90HnlDQAI7VlSiY",
+     "content": "     1\t2026-01-02  order 101  49 widgets  customer 154\n     2\t2026-01-03  order 102  86 widgets  customer 207\n     3\t2026-01-04  order 103  33 widgets  customer 260\n     4\t2026-01-05  order 104  70 widgets  customer 313\n     5\t2026-01-06  order 105  17 widgets  customer 366\n     6\t2026-01-07  order 106  54 widgets  customer 419\n     7\t2026-01-08  order 107  1 widgets  customer 472\n     8\t2026-01-09  order 108  38 widgets  customer 125\n     9\t2026-01-10  order 109  75 widgets  customer 178\n    10\t2026-01-11  order 110  22 widgets  customer 231\n    11\t2026-01-12  order 111  59 widgets  customer 284\n    12\t2026-01-13  order 112  6 widgets  customer 337\n    13\t2026-01-14  order 113  43 widgets  customer 390\n    14\t2026-01-15  order 114  80 widgets  customer 443\n    15\t2026-01-16  order 115  27 widgets  customer 496\n    16\t2026-01-17  order 116  64 widgets  customer 149\n    17\t2026-01-18  order 117  11 widgets  customer 202\n    18\t2026-01-19  order 118  48 widgets  customer 255\n    19\t2026-01-20  order 119  85 widgets  customer 308\n    20\t2026-01-21  order 120  32 widgets  customer 361\n    21\t2026-01-22  order 121  69 widgets  customer 414\n    22\t2026-01-23  order 122  16 widgets  customer 467\n    23\t2026-01-24  order 123  53 widgets  customer 120\n    24\t2026-01-25  order 124  90 widgets  customer 173\n    25\t2026-01-26  order 125  37 widgets  customer 226\n    26\t2026-01-27  order 126  74 widgets  customer 279\n    27\t2026-01-28  order 127  21 widgets  customer 332\n    28\t2026-01-01  order 128  58 widgets  customer 385\n    29\t2026-01-02  order 129  5 widgets  customer 438\n    30\t2026-01-03  order 130  42 widgets  customer 491\n    31\t2026-01-04  order 131  79 widgets  customer 144\n    32\t2026-01-05  order 132  26 widgets  customer 197\n    33\t2026-01-06  order 133  63 widgets  customer 250\n    34\t2026-01-07  order 134  10 widgets  customer 303\n    35\t2026-01-08  order 135  47 widgets  customer 356"},
+    {"role": "assistant", "content": "I've read the entire file (35 lines). The last line is:\n\n```\n2026-01-08  order 135  47 widgets  customer 356\n```"},
+    {"role": "user", "content": "Now the whole of orders-02.txt."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "s3uxfY8gsGzyUj3PEObk4MC36DOMlVNq", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"orders-02.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "s3uxfY8gsGzyUj3PEObk4MC36DOMlVNq",
+     "content": "     1\t2026-02-02  order 201  60 widgets  customer 155\n     2\t2026-02-03  order 202  7 widgets  customer 208\n     3\t2026-02-04  order 203  44 widgets  customer 261\n     4\t2026-02-05  order 204  81 widgets  customer 314\n     5\t2026-02-06  order 205  28 widgets  customer 367\n     6\t2026-02-07  order 206  65 widgets  customer 420\n     7\t2026-02-08  order 207  12 widgets  customer 473\n     8\t2026-02-09  order 208  49 widgets  customer 126\n     9\t2026-02-10  order 209  86 widgets  customer 179\n    10\t2026-02-11  order 210  33 widgets  customer 232\n    11\t2026-02-12  order 211  70 widgets  customer 285\n    12\t2026-02-13  order 212  17 widgets  customer 338\n    13\t2026-02-14  order 213  54 widgets  customer 391\n    14\t2026-02-15  order 214  1 widgets  customer 444\n    15\t2026-02-16  order 215  38 widgets  customer 497\n    16\t2026-02-17  order 216  75 widgets  customer 150\n    17\t2026-02-18  order 217  22 widgets  customer 203\n    18\t2026-02-19  order 218  59 widgets  customer 256\n    19\t2026-02-20  order 219  6 widgets  customer 309\n    20\t2026-02-21  order 220  43 widgets  customer 362\n    21\t2026-02-22  order 221  80 widgets  customer 415\n    22\t2026-02-23  order 222  27 widgets  customer 468\n    23\t2026-02-24  order 223  64 widgets  customer 121\n    24\t2026-02-25  order 224  11 widgets  customer 174\n    25\t2026-02-26  order 225  48 widgets  customer 227\n    26\t2026-02-27  order 226  85 widgets  customer 280\n    27\t2026-02-28  order 227  32 widgets  customer 333\n    28\t2026-02-01  order 228  69 widgets  customer 386\n    29\t2026-02-02  order 229  16 widgets  customer 439\n    30\t2026-02-03  order 230  53 widgets  customer 492\n    31\t2026-02-04  order 231  90 widgets  customer 145\n    32\t2026-02-05  order 232  37 widgets  customer 198\n    33\t2026-02-06  order 233  74 widgets  customer 251\n    34\t2026-02-07  order 234  21 widgets  customer 304\n    35\t2026-02-08  order 235  58 widgets  customer 357"},
+]
+```
 
 ## Step 8. Request 5: the second answer
 
@@ -1839,6 +1921,33 @@ The reply took **1.480 s**, with `prompt_tokens=3776, completion_tokens=108`. Th
 ````
 
 `self.messages` holds 11 messages. The first file's text is still in there, and the prompt is now 3,776 tokens.
+
+The whole of `self.messages`:
+
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch8\nPlatform: linux\nDate: 2026-12-04\nGit: not a git repository\nTools: read_file, list_files, search, edit_file, write_file, bash\n"},
+    {"role": "user", "content": "Read the whole of orders-01.txt, then tell me its last line."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "bG96n762wnAd2elpCbveyxXx69LeMbqZ", "type": "function",
+         "function": {"name": "list_files", "arguments": "{\"pattern\":\"**/orders-01.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "bG96n762wnAd2elpCbveyxXx69LeMbqZ",
+     "content": "orders-01.txt"},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "5bd2OzG2Hxtt9mWRb90HnlDQAI7VlSiY", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"orders-01.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "5bd2OzG2Hxtt9mWRb90HnlDQAI7VlSiY",
+     "content": "     1\t2026-01-02  order 101  49 widgets  customer 154\n     2\t2026-01-03  order 102  86 widgets  customer 207\n     3\t2026-01-04  order 103  33 widgets  customer 260\n     4\t2026-01-05  order 104  70 widgets  customer 313\n     5\t2026-01-06  order 105  17 widgets  customer 366\n     6\t2026-01-07  order 106  54 widgets  customer 419\n     7\t2026-01-08  order 107  1 widgets  customer 472\n     8\t2026-01-09  order 108  38 widgets  customer 125\n     9\t2026-01-10  order 109  75 widgets  customer 178\n    10\t2026-01-11  order 110  22 widgets  customer 231\n    11\t2026-01-12  order 111  59 widgets  customer 284\n    12\t2026-01-13  order 112  6 widgets  customer 337\n    13\t2026-01-14  order 113  43 widgets  customer 390\n    14\t2026-01-15  order 114  80 widgets  customer 443\n    15\t2026-01-16  order 115  27 widgets  customer 496\n    16\t2026-01-17  order 116  64 widgets  customer 149\n    17\t2026-01-18  order 117  11 widgets  customer 202\n    18\t2026-01-19  order 118  48 widgets  customer 255\n    19\t2026-01-20  order 119  85 widgets  customer 308\n    20\t2026-01-21  order 120  32 widgets  customer 361\n    21\t2026-01-22  order 121  69 widgets  customer 414\n    22\t2026-01-23  order 122  16 widgets  customer 467\n    23\t2026-01-24  order 123  53 widgets  customer 120\n    24\t2026-01-25  order 124  90 widgets  customer 173\n    25\t2026-01-26  order 125  37 widgets  customer 226\n    26\t2026-01-27  order 126  74 widgets  customer 279\n    27\t2026-01-28  order 127  21 widgets  customer 332\n    28\t2026-01-01  order 128  58 widgets  customer 385\n    29\t2026-01-02  order 129  5 widgets  customer 438\n    30\t2026-01-03  order 130  42 widgets  customer 491\n    31\t2026-01-04  order 131  79 widgets  customer 144\n    32\t2026-01-05  order 132  26 widgets  customer 197\n    33\t2026-01-06  order 133  63 widgets  customer 250\n    34\t2026-01-07  order 134  10 widgets  customer 303\n    35\t2026-01-08  order 135  47 widgets  customer 356"},
+    {"role": "assistant", "content": "I've read the entire file (35 lines). The last line is:\n\n```\n2026-01-08  order 135  47 widgets  customer 356\n```"},
+    {"role": "user", "content": "Now the whole of orders-02.txt."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "s3uxfY8gsGzyUj3PEObk4MC36DOMlVNq", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"orders-02.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "s3uxfY8gsGzyUj3PEObk4MC36DOMlVNq",
+     "content": "     1\t2026-02-02  order 201  60 widgets  customer 155\n     2\t2026-02-03  order 202  7 widgets  customer 208\n     3\t2026-02-04  order 203  44 widgets  customer 261\n     4\t2026-02-05  order 204  81 widgets  customer 314\n     5\t2026-02-06  order 205  28 widgets  customer 367\n     6\t2026-02-07  order 206  65 widgets  customer 420\n     7\t2026-02-08  order 207  12 widgets  customer 473\n     8\t2026-02-09  order 208  49 widgets  customer 126\n     9\t2026-02-10  order 209  86 widgets  customer 179\n    10\t2026-02-11  order 210  33 widgets  customer 232\n    11\t2026-02-12  order 211  70 widgets  customer 285\n    12\t2026-02-13  order 212  17 widgets  customer 338\n    13\t2026-02-14  order 213  54 widgets  customer 391\n    14\t2026-02-15  order 214  1 widgets  customer 444\n    15\t2026-02-16  order 215  38 widgets  customer 497\n    16\t2026-02-17  order 216  75 widgets  customer 150\n    17\t2026-02-18  order 217  22 widgets  customer 203\n    18\t2026-02-19  order 218  59 widgets  customer 256\n    19\t2026-02-20  order 219  6 widgets  customer 309\n    20\t2026-02-21  order 220  43 widgets  customer 362\n    21\t2026-02-22  order 221  80 widgets  customer 415\n    22\t2026-02-23  order 222  27 widgets  customer 468\n    23\t2026-02-24  order 223  64 widgets  customer 121\n    24\t2026-02-25  order 224  11 widgets  customer 174\n    25\t2026-02-26  order 225  48 widgets  customer 227\n    26\t2026-02-27  order 226  85 widgets  customer 280\n    27\t2026-02-28  order 227  32 widgets  customer 333\n    28\t2026-02-01  order 228  69 widgets  customer 386\n    29\t2026-02-02  order 229  16 widgets  customer 439\n    30\t2026-02-03  order 230  53 widgets  customer 492\n    31\t2026-02-04  order 231  90 widgets  customer 145\n    32\t2026-02-05  order 232  37 widgets  customer 198\n    33\t2026-02-06  order 233  74 widgets  customer 251\n    34\t2026-02-07  order 234  21 widgets  customer 304\n    35\t2026-02-08  order 235  58 widgets  customer 357"},
+    {"role": "assistant", "content": "Done — I've read all 35 lines of orders-02.txt. Its last line is:\n\n```\n2026-02-08  order 235  58 widgets  customer 357\n```"},
+]
+```
 
 ## Step 9. Request 6: the first trim
 
@@ -2741,6 +2850,38 @@ The reply took **1.366 s**, with `prompt_tokens=3912, completion_tokens=94`. The
 
 `self.messages` holds 15 messages.
 
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch8\nPlatform: linux\nDate: 2026-12-04\nGit: not a git repository\nTools: read_file, list_files, search, edit_file, write_file, bash\n"},
+    {"role": "user", "content": "Read the whole of orders-01.txt, then tell me its last line."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "bG96n762wnAd2elpCbveyxXx69LeMbqZ", "type": "function",
+         "function": {"name": "list_files", "arguments": "{\"pattern\":\"**/orders-01.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "bG96n762wnAd2elpCbveyxXx69LeMbqZ",
+     "content": "orders-01.txt"},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "5bd2OzG2Hxtt9mWRb90HnlDQAI7VlSiY", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"orders-01.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "5bd2OzG2Hxtt9mWRb90HnlDQAI7VlSiY",
+     "content": "[old tool result removed: 1921 characters]"},
+    {"role": "assistant", "content": "I've read the entire file (35 lines). The last line is:\n\n```\n2026-01-08  order 135  47 widgets  customer 356\n```"},
+    {"role": "user", "content": "Now the whole of orders-02.txt."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "s3uxfY8gsGzyUj3PEObk4MC36DOMlVNq", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"orders-02.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "s3uxfY8gsGzyUj3PEObk4MC36DOMlVNq",
+     "content": "     1\t2026-02-02  order 201  60 widgets  customer 155\n     2\t2026-02-03  order 202  7 widgets  customer 208\n     3\t2026-02-04  order 203  44 widgets  customer 261\n     4\t2026-02-05  order 204  81 widgets  customer 314\n     5\t2026-02-06  order 205  28 widgets  customer 367\n     6\t2026-02-07  order 206  65 widgets  customer 420\n     7\t2026-02-08  order 207  12 widgets  customer 473\n     8\t2026-02-09  order 208  49 widgets  customer 126\n     9\t2026-02-10  order 209  86 widgets  customer 179\n    10\t2026-02-11  order 210  33 widgets  customer 232\n    11\t2026-02-12  order 211  70 widgets  customer 285\n    12\t2026-02-13  order 212  17 widgets  customer 338\n    13\t2026-02-14  order 213  54 widgets  customer 391\n    14\t2026-02-15  order 214  1 widgets  customer 444\n    15\t2026-02-16  order 215  38 widgets  customer 497\n    16\t2026-02-17  order 216  75 widgets  customer 150\n    17\t2026-02-18  order 217  22 widgets  customer 203\n    18\t2026-02-19  order 218  59 widgets  customer 256\n    19\t2026-02-20  order 219  6 widgets  customer 309\n    20\t2026-02-21  order 220  43 widgets  customer 362\n    21\t2026-02-22  order 221  80 widgets  customer 415\n    22\t2026-02-23  order 222  27 widgets  customer 468\n    23\t2026-02-24  order 223  64 widgets  customer 121\n    24\t2026-02-25  order 224  11 widgets  customer 174\n    25\t2026-02-26  order 225  48 widgets  customer 227\n    26\t2026-02-27  order 226  85 widgets  customer 280\n    27\t2026-02-28  order 227  32 widgets  customer 333\n    28\t2026-02-01  order 228  69 widgets  customer 386\n    29\t2026-02-02  order 229  16 widgets  customer 439\n    30\t2026-02-03  order 230  53 widgets  customer 492\n    31\t2026-02-04  order 231  90 widgets  customer 145\n    32\t2026-02-05  order 232  37 widgets  customer 198\n    33\t2026-02-06  order 233  74 widgets  customer 251\n    34\t2026-02-07  order 234  21 widgets  customer 304\n    35\t2026-02-08  order 235  58 widgets  customer 357"},
+    {"role": "assistant", "content": "Done — I've read all 35 lines of orders-02.txt. Its last line is:\n\n```\n2026-02-08  order 235  58 widgets  customer 357\n```"},
+    {"role": "user", "content": "Now the whole of orders-03.txt."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "XNYpbSwxElptU0wQgvrrz3GNwqtN4ino", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"orders-03.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "XNYpbSwxElptU0wQgvrrz3GNwqtN4ino",
+     "content": "     1\t2026-03-02  order 301  71 widgets  customer 156\n     2\t2026-03-03  order 302  18 widgets  customer 209\n     3\t2026-03-04  order 303  55 widgets  customer 262\n     4\t2026-03-05  order 304  2 widgets  customer 315\n     5\t2026-03-06  order 305  39 widgets  customer 368\n     6\t2026-03-07  order 306  76 widgets  customer 421\n     7\t2026-03-08  order 307  23 widgets  customer 474\n     8\t2026-03-09  order 308  60 widgets  customer 127\n     9\t2026-03-10  order 309  7 widgets  customer 180\n    10\t2026-03-11  order 310  44 widgets  customer 233\n    11\t2026-03-12  order 311  81 widgets  customer 286\n    12\t2026-03-13  order 312  28 widgets  customer 339\n    13\t2026-03-14  order 313  65 widgets  customer 392\n    14\t2026-03-15  order 314  12 widgets  customer 445\n    15\t2026-03-16  order 315  49 widgets  customer 498\n    16\t2026-03-17  order 316  86 widgets  customer 151\n    17\t2026-03-18  order 317  33 widgets  customer 204\n    18\t2026-03-19  order 318  70 widgets  customer 257\n    19\t2026-03-20  order 319  17 widgets  customer 310\n    20\t2026-03-21  order 320  54 widgets  customer 363\n    21\t2026-03-22  order 321  1 widgets  customer 416\n    22\t2026-03-23  order 322  38 widgets  customer 469\n    23\t2026-03-24  order 323  75 widgets  customer 122\n    24\t2026-03-25  order 324  22 widgets  customer 175\n    25\t2026-03-26  order 325  59 widgets  customer 228\n    26\t2026-03-27  order 326  6 widgets  customer 281\n    27\t2026-03-28  order 327  43 widgets  customer 334\n    28\t2026-03-01  order 328  80 widgets  customer 387\n    29\t2026-03-02  order 329  27 widgets  customer 440\n    30\t2026-03-03  order 330  64 widgets  customer 493\n    31\t2026-03-04  order 331  11 widgets  customer 146\n    32\t2026-03-05  order 332  48 widgets  customer 199\n    33\t2026-03-06  order 333  85 widgets  customer 252\n    34\t2026-03-07  order 334  32 widgets  customer 305\n    35\t2026-03-08  order 335  69 widgets  customer 358"},
+    {"role": "assistant", "content": "I've read all 35 lines of orders-03.txt. Its last line is:\n\n```\n2026-03-08  order 335  69 widgets  customer 358\n```"},
+]
+```
+
 ## Step 11. Request 8: the second trim
 
 ### 11a. Before the request: is there room?
@@ -3214,6 +3355,46 @@ The reply took **1.558 s**, with `prompt_tokens=2861, completion_tokens=45`. The
 ```
 
 `self.messages` holds 18 messages after the call and its result.
+
+The whole of `self.messages`:
+
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch8\nPlatform: linux\nDate: 2026-12-04\nGit: not a git repository\nTools: read_file, list_files, search, edit_file, write_file, bash\n"},
+    {"role": "user", "content": "Read the whole of orders-01.txt, then tell me its last line."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "bG96n762wnAd2elpCbveyxXx69LeMbqZ", "type": "function",
+         "function": {"name": "list_files", "arguments": "{\"pattern\":\"**/orders-01.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "bG96n762wnAd2elpCbveyxXx69LeMbqZ",
+     "content": "orders-01.txt"},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "5bd2OzG2Hxtt9mWRb90HnlDQAI7VlSiY", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"orders-01.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "5bd2OzG2Hxtt9mWRb90HnlDQAI7VlSiY",
+     "content": "[old tool result removed: 1921 characters]"},
+    {"role": "assistant", "content": "I've read the entire file (35 lines). The last line is:\n\n```\n2026-01-08  order 135  47 widgets  customer 356\n```"},
+    {"role": "user", "content": "Now the whole of orders-02.txt."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "s3uxfY8gsGzyUj3PEObk4MC36DOMlVNq", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"orders-02.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "s3uxfY8gsGzyUj3PEObk4MC36DOMlVNq",
+     "content": "[old tool result removed: 1921 characters]"},
+    {"role": "assistant", "content": "Done — I've read all 35 lines of orders-02.txt. Its last line is:\n\n```\n2026-02-08  order 235  58 widgets  customer 357\n```"},
+    {"role": "user", "content": "Now the whole of orders-03.txt."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "XNYpbSwxElptU0wQgvrrz3GNwqtN4ino", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"orders-03.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "XNYpbSwxElptU0wQgvrrz3GNwqtN4ino",
+     "content": "     1\t2026-03-02  order 301  71 widgets  customer 156\n     2\t2026-03-03  order 302  18 widgets  customer 209\n     3\t2026-03-04  order 303  55 widgets  customer 262\n     4\t2026-03-05  order 304  2 widgets  customer 315\n     5\t2026-03-06  order 305  39 widgets  customer 368\n     6\t2026-03-07  order 306  76 widgets  customer 421\n     7\t2026-03-08  order 307  23 widgets  customer 474\n     8\t2026-03-09  order 308  60 widgets  customer 127\n     9\t2026-03-10  order 309  7 widgets  customer 180\n    10\t2026-03-11  order 310  44 widgets  customer 233\n    11\t2026-03-12  order 311  81 widgets  customer 286\n    12\t2026-03-13  order 312  28 widgets  customer 339\n    13\t2026-03-14  order 313  65 widgets  customer 392\n    14\t2026-03-15  order 314  12 widgets  customer 445\n    15\t2026-03-16  order 315  49 widgets  customer 498\n    16\t2026-03-17  order 316  86 widgets  customer 151\n    17\t2026-03-18  order 317  33 widgets  customer 204\n    18\t2026-03-19  order 318  70 widgets  customer 257\n    19\t2026-03-20  order 319  17 widgets  customer 310\n    20\t2026-03-21  order 320  54 widgets  customer 363\n    21\t2026-03-22  order 321  1 widgets  customer 416\n    22\t2026-03-23  order 322  38 widgets  customer 469\n    23\t2026-03-24  order 323  75 widgets  customer 122\n    24\t2026-03-25  order 324  22 widgets  customer 175\n    25\t2026-03-26  order 325  59 widgets  customer 228\n    26\t2026-03-27  order 326  6 widgets  customer 281\n    27\t2026-03-28  order 327  43 widgets  customer 334\n    28\t2026-03-01  order 328  80 widgets  customer 387\n    29\t2026-03-02  order 329  27 widgets  customer 440\n    30\t2026-03-03  order 330  64 widgets  customer 493\n    31\t2026-03-04  order 331  11 widgets  customer 146\n    32\t2026-03-05  order 332  48 widgets  customer 199\n    33\t2026-03-06  order 333  85 widgets  customer 252\n    34\t2026-03-07  order 334  32 widgets  customer 305\n    35\t2026-03-08  order 335  69 widgets  customer 358"},
+    {"role": "assistant", "content": "I've read all 35 lines of orders-03.txt. Its last line is:\n\n```\n2026-03-08  order 335  69 widgets  customer 358\n```"},
+    {"role": "user", "content": "Now the whole of orders-04.txt."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "JEg1NfIw8aoi0FKLWoImjtD3xss0zLe9", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"orders-04.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "JEg1NfIw8aoi0FKLWoImjtD3xss0zLe9",
+     "content": "     1\t2026-04-02  order 401  82 widgets  customer 157\n     2\t2026-04-03  order 402  29 widgets  customer 210\n     3\t2026-04-04  order 403  66 widgets  customer 263\n     4\t2026-04-05  order 404  13 widgets  customer 316\n     5\t2026-04-06  order 405  50 widgets  customer 369\n     6\t2026-04-07  order 406  87 widgets  customer 422\n     7\t2026-04-08  order 407  34 widgets  customer 475\n     8\t2026-04-09  order 408  71 widgets  customer 128\n     9\t2026-04-10  order 409  18 widgets  customer 181\n    10\t2026-04-11  order 410  55 widgets  customer 234\n    11\t2026-04-12  order 411  2 widgets  customer 287\n    12\t2026-04-13  order 412  39 widgets  customer 340\n    13\t2026-04-14  order 413  76 widgets  customer 393\n    14\t2026-04-15  order 414  23 widgets  customer 446\n    15\t2026-04-16  order 415  60 widgets  customer 499\n    16\t2026-04-17  order 416  7 widgets  customer 152\n    17\t2026-04-18  order 417  44 widgets  customer 205\n    18\t2026-04-19  order 418  81 widgets  customer 258\n    19\t2026-04-20  order 419  28 widgets  customer 311\n    20\t2026-04-21  order 420  65 widgets  customer 364\n    21\t2026-04-22  order 421  12 widgets  customer 417\n    22\t2026-04-23  order 422  49 widgets  customer 470\n    23\t2026-04-24  order 423  86 widgets  customer 123\n    24\t2026-04-25  order 424  33 widgets  customer 176\n    25\t2026-04-26  order 425  70 widgets  customer 229\n    26\t2026-04-27  order 426  17 widgets  customer 282\n    27\t2026-04-28  order 427  54 widgets  customer 335\n    28\t2026-04-01  order 428  1 widgets  customer 388\n    29\t2026-04-02  order 429  38 widgets  customer 441\n    30\t2026-04-03  order 430  75 widgets  customer 494\n    31\t2026-04-04  order 431  22 widgets  customer 147\n    32\t2026-04-05  order 432  59 widgets  customer 200\n    33\t2026-04-06  order 433  6 widgets  customer 253\n    34\t2026-04-07  order 434  43 widgets  customer 306\n    35\t2026-04-08  order 435  80 widgets  customer 359"},
+]
+```
 
 ## Step 12. Request 9: the fourth answer
 
@@ -3743,6 +3924,47 @@ The reply took **1.369 s**, with `prompt_tokens=4046, completion_tokens=98`. The
 
 `self.messages` holds 19 messages. The prompt is back up to 4,046 tokens.
 
+The whole of `self.messages`:
+
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch8\nPlatform: linux\nDate: 2026-12-04\nGit: not a git repository\nTools: read_file, list_files, search, edit_file, write_file, bash\n"},
+    {"role": "user", "content": "Read the whole of orders-01.txt, then tell me its last line."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "bG96n762wnAd2elpCbveyxXx69LeMbqZ", "type": "function",
+         "function": {"name": "list_files", "arguments": "{\"pattern\":\"**/orders-01.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "bG96n762wnAd2elpCbveyxXx69LeMbqZ",
+     "content": "orders-01.txt"},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "5bd2OzG2Hxtt9mWRb90HnlDQAI7VlSiY", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"orders-01.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "5bd2OzG2Hxtt9mWRb90HnlDQAI7VlSiY",
+     "content": "[old tool result removed: 1921 characters]"},
+    {"role": "assistant", "content": "I've read the entire file (35 lines). The last line is:\n\n```\n2026-01-08  order 135  47 widgets  customer 356\n```"},
+    {"role": "user", "content": "Now the whole of orders-02.txt."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "s3uxfY8gsGzyUj3PEObk4MC36DOMlVNq", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"orders-02.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "s3uxfY8gsGzyUj3PEObk4MC36DOMlVNq",
+     "content": "[old tool result removed: 1921 characters]"},
+    {"role": "assistant", "content": "Done — I've read all 35 lines of orders-02.txt. Its last line is:\n\n```\n2026-02-08  order 235  58 widgets  customer 357\n```"},
+    {"role": "user", "content": "Now the whole of orders-03.txt."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "XNYpbSwxElptU0wQgvrrz3GNwqtN4ino", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"orders-03.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "XNYpbSwxElptU0wQgvrrz3GNwqtN4ino",
+     "content": "     1\t2026-03-02  order 301  71 widgets  customer 156\n     2\t2026-03-03  order 302  18 widgets  customer 209\n     3\t2026-03-04  order 303  55 widgets  customer 262\n     4\t2026-03-05  order 304  2 widgets  customer 315\n     5\t2026-03-06  order 305  39 widgets  customer 368\n     6\t2026-03-07  order 306  76 widgets  customer 421\n     7\t2026-03-08  order 307  23 widgets  customer 474\n     8\t2026-03-09  order 308  60 widgets  customer 127\n     9\t2026-03-10  order 309  7 widgets  customer 180\n    10\t2026-03-11  order 310  44 widgets  customer 233\n    11\t2026-03-12  order 311  81 widgets  customer 286\n    12\t2026-03-13  order 312  28 widgets  customer 339\n    13\t2026-03-14  order 313  65 widgets  customer 392\n    14\t2026-03-15  order 314  12 widgets  customer 445\n    15\t2026-03-16  order 315  49 widgets  customer 498\n    16\t2026-03-17  order 316  86 widgets  customer 151\n    17\t2026-03-18  order 317  33 widgets  customer 204\n    18\t2026-03-19  order 318  70 widgets  customer 257\n    19\t2026-03-20  order 319  17 widgets  customer 310\n    20\t2026-03-21  order 320  54 widgets  customer 363\n    21\t2026-03-22  order 321  1 widgets  customer 416\n    22\t2026-03-23  order 322  38 widgets  customer 469\n    23\t2026-03-24  order 323  75 widgets  customer 122\n    24\t2026-03-25  order 324  22 widgets  customer 175\n    25\t2026-03-26  order 325  59 widgets  customer 228\n    26\t2026-03-27  order 326  6 widgets  customer 281\n    27\t2026-03-28  order 327  43 widgets  customer 334\n    28\t2026-03-01  order 328  80 widgets  customer 387\n    29\t2026-03-02  order 329  27 widgets  customer 440\n    30\t2026-03-03  order 330  64 widgets  customer 493\n    31\t2026-03-04  order 331  11 widgets  customer 146\n    32\t2026-03-05  order 332  48 widgets  customer 199\n    33\t2026-03-06  order 333  85 widgets  customer 252\n    34\t2026-03-07  order 334  32 widgets  customer 305\n    35\t2026-03-08  order 335  69 widgets  customer 358"},
+    {"role": "assistant", "content": "I've read all 35 lines of orders-03.txt. Its last line is:\n\n```\n2026-03-08  order 335  69 widgets  customer 358\n```"},
+    {"role": "user", "content": "Now the whole of orders-04.txt."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "JEg1NfIw8aoi0FKLWoImjtD3xss0zLe9", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"orders-04.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "JEg1NfIw8aoi0FKLWoImjtD3xss0zLe9",
+     "content": "     1\t2026-04-02  order 401  82 widgets  customer 157\n     2\t2026-04-03  order 402  29 widgets  customer 210\n     3\t2026-04-04  order 403  66 widgets  customer 263\n     4\t2026-04-05  order 404  13 widgets  customer 316\n     5\t2026-04-06  order 405  50 widgets  customer 369\n     6\t2026-04-07  order 406  87 widgets  customer 422\n     7\t2026-04-08  order 407  34 widgets  customer 475\n     8\t2026-04-09  order 408  71 widgets  customer 128\n     9\t2026-04-10  order 409  18 widgets  customer 181\n    10\t2026-04-11  order 410  55 widgets  customer 234\n    11\t2026-04-12  order 411  2 widgets  customer 287\n    12\t2026-04-13  order 412  39 widgets  customer 340\n    13\t2026-04-14  order 413  76 widgets  customer 393\n    14\t2026-04-15  order 414  23 widgets  customer 446\n    15\t2026-04-16  order 415  60 widgets  customer 499\n    16\t2026-04-17  order 416  7 widgets  customer 152\n    17\t2026-04-18  order 417  44 widgets  customer 205\n    18\t2026-04-19  order 418  81 widgets  customer 258\n    19\t2026-04-20  order 419  28 widgets  customer 311\n    20\t2026-04-21  order 420  65 widgets  customer 364\n    21\t2026-04-22  order 421  12 widgets  customer 417\n    22\t2026-04-23  order 422  49 widgets  customer 470\n    23\t2026-04-24  order 423  86 widgets  customer 123\n    24\t2026-04-25  order 424  33 widgets  customer 176\n    25\t2026-04-26  order 425  70 widgets  customer 229\n    26\t2026-04-27  order 426  17 widgets  customer 282\n    27\t2026-04-28  order 427  54 widgets  customer 335\n    28\t2026-04-01  order 428  1 widgets  customer 388\n    29\t2026-04-02  order 429  38 widgets  customer 441\n    30\t2026-04-03  order 430  75 widgets  customer 494\n    31\t2026-04-04  order 431  22 widgets  customer 147\n    32\t2026-04-05  order 432  59 widgets  customer 200\n    33\t2026-04-06  order 433  6 widgets  customer 253\n    34\t2026-04-07  order 434  43 widgets  customer 306\n    35\t2026-04-08  order 435  80 widgets  customer 359"},
+    {"role": "assistant", "content": "I've read all 35 lines of orders-04.txt. Its last line is:\n\n```\n2026-04-08  order 435  80 widgets  customer 359\n```"},
+]
+```
+
 ## Step 13. Request 10: the summary
 
 ### 13a. Before the request: is there room?
@@ -3947,6 +4169,24 @@ The summary took **8 seconds and 782 tokens**, 499 of them thinking.
 ### 13e. The new history
 
 `compact` returns the system message, the summary as a user message, and the six kept messages: 8 messages instead of 20. The kept part starts with an assistant message, so the summary needs a message of its own. Had it started with a `user` message, the summary would have been added to that message's text instead, so that two user messages never come in a row.
+
+The whole of `self.messages`:
+
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch8\nPlatform: linux\nDate: 2026-12-04\nGit: not a git repository\nTools: read_file, list_files, search, edit_file, write_file, bash\n"},
+    {"role": "user", "content": "[Summary of earlier conversation]\nSummary:\n\n- User goal: Have the agent read entire orders files and report each file’s last line.\n- Completed:\n  - `orders-01.txt` was located with `list_files({\"pattern\":\"**/orders-01.txt\"})` and read with `read_file({\"path\":\"orders-01.txt\"})`.\n  - Agent reported 35 lines and last line: `2026-01-08  order 135  47 widgets  customer 356`.\n  - `orders-02.txt` was read with `read_file({\"path\":\"orders-02.txt\"})`.\n  - Agent reported 35 lines and last line: `2026-02-08  order 235  58 widgets  customer 357`.\n- Current state:\n  - `orders-03.txt` was read with `read_file({\"path\":\"orders-03.txt\"})`.\n  - No final answer has been given yet for `orders-03.txt`.\n- No files were created or modified.\n- No errors are visible; only prior tool results have been elided as `[old tool result removed ...]`.\n- Remaining work: Report the last line of `orders-03.txt`."},
+    {"role": "assistant", "content": "I've read all 35 lines of orders-03.txt. Its last line is:\n\n```\n2026-03-08  order 335  69 widgets  customer 358\n```"},
+    {"role": "user", "content": "Now the whole of orders-04.txt."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "JEg1NfIw8aoi0FKLWoImjtD3xss0zLe9", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"orders-04.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "JEg1NfIw8aoi0FKLWoImjtD3xss0zLe9",
+     "content": "     1\t2026-04-02  order 401  82 widgets  customer 157\n     2\t2026-04-03  order 402  29 widgets  customer 210\n     3\t2026-04-04  order 403  66 widgets  customer 263\n     4\t2026-04-05  order 404  13 widgets  customer 316\n     5\t2026-04-06  order 405  50 widgets  customer 369\n     6\t2026-04-07  order 406  87 widgets  customer 422\n     7\t2026-04-08  order 407  34 widgets  customer 475\n     8\t2026-04-09  order 408  71 widgets  customer 128\n     9\t2026-04-10  order 409  18 widgets  customer 181\n    10\t2026-04-11  order 410  55 widgets  customer 234\n    11\t2026-04-12  order 411  2 widgets  customer 287\n    12\t2026-04-13  order 412  39 widgets  customer 340\n    13\t2026-04-14  order 413  76 widgets  customer 393\n    14\t2026-04-15  order 414  23 widgets  customer 446\n    15\t2026-04-16  order 415  60 widgets  customer 499\n    16\t2026-04-17  order 416  7 widgets  customer 152\n    17\t2026-04-18  order 417  44 widgets  customer 205\n    18\t2026-04-19  order 418  81 widgets  customer 258\n    19\t2026-04-20  order 419  28 widgets  customer 311\n    20\t2026-04-21  order 420  65 widgets  customer 364\n    21\t2026-04-22  order 421  12 widgets  customer 417\n    22\t2026-04-23  order 422  49 widgets  customer 470\n    23\t2026-04-24  order 423  86 widgets  customer 123\n    24\t2026-04-25  order 424  33 widgets  customer 176\n    25\t2026-04-26  order 425  70 widgets  customer 229\n    26\t2026-04-27  order 426  17 widgets  customer 282\n    27\t2026-04-28  order 427  54 widgets  customer 335\n    28\t2026-04-01  order 428  1 widgets  customer 388\n    29\t2026-04-02  order 429  38 widgets  customer 441\n    30\t2026-04-03  order 430  75 widgets  customer 494\n    31\t2026-04-04  order 431  22 widgets  customer 147\n    32\t2026-04-05  order 432  59 widgets  customer 200\n    33\t2026-04-06  order 433  6 widgets  customer 253\n    34\t2026-04-07  order 434  43 widgets  customer 306\n    35\t2026-04-08  order 435  80 widgets  customer 359"},
+    {"role": "assistant", "content": "I've read all 35 lines of orders-04.txt. Its last line is:\n\n```\n2026-04-08  order 435  80 widgets  customer 359\n```"},
+    {"role": "user", "content": "What was the last line of orders-01.txt?"},
+]
+```
 
 You see one line:
 
@@ -4711,6 +4951,28 @@ The reply took **0.862 s**, with `prompt_tokens=2987, completion_tokens=71`. The
 ````
 
 `self.messages` holds 11 messages.
+
+```python
+self.messages == [
+    {"role": "system", "content": "You are a coding agent working in the user's project through the tools below.\n\n# Using tools\n- To find things, use `search` and `list_files`, not `bash`.\n- Read a file with `read_file` before you edit it.\n- Keep edits small. Change only what the task needs.\n- Take one step at a time and check each result before the next.\n\n# Environment\nWorking directory: /tmp/scratch8\nPlatform: linux\nDate: 2026-12-04\nGit: not a git repository\nTools: read_file, list_files, search, edit_file, write_file, bash\n"},
+    {"role": "user", "content": "[Summary of earlier conversation]\nSummary:\n\n- User goal: Have the agent read entire orders files and report each file’s last line.\n- Completed:\n  - `orders-01.txt` was located with `list_files({\"pattern\":\"**/orders-01.txt\"})` and read with `read_file({\"path\":\"orders-01.txt\"})`.\n  - Agent reported 35 lines and last line: `2026-01-08  order 135  47 widgets  customer 356`.\n  - `orders-02.txt` was read with `read_file({\"path\":\"orders-02.txt\"})`.\n  - Agent reported 35 lines and last line: `2026-02-08  order 235  58 widgets  customer 357`.\n- Current state:\n  - `orders-03.txt` was read with `read_file({\"path\":\"orders-03.txt\"})`.\n  - No final answer has been given yet for `orders-03.txt`.\n- No files were created or modified.\n- No errors are visible; only prior tool results have been elided as `[old tool result removed ...]`.\n- Remaining work: Report the last line of `orders-03.txt`."},
+    {"role": "assistant", "content": "I've read all 35 lines of orders-03.txt. Its last line is:\n\n```\n2026-03-08  order 335  69 widgets  customer 358\n```"},
+    {"role": "user", "content": "Now the whole of orders-04.txt."},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "JEg1NfIw8aoi0FKLWoImjtD3xss0zLe9", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"orders-04.txt\"}"}}]},
+    {"role": "tool", "tool_call_id": "JEg1NfIw8aoi0FKLWoImjtD3xss0zLe9",
+     "content": "     1\t2026-04-02  order 401  82 widgets  customer 157\n     2\t2026-04-03  order 402  29 widgets  customer 210\n     3\t2026-04-04  order 403  66 widgets  customer 263\n     4\t2026-04-05  order 404  13 widgets  customer 316\n     5\t2026-04-06  order 405  50 widgets  customer 369\n     6\t2026-04-07  order 406  87 widgets  customer 422\n     7\t2026-04-08  order 407  34 widgets  customer 475\n     8\t2026-04-09  order 408  71 widgets  customer 128\n     9\t2026-04-10  order 409  18 widgets  customer 181\n    10\t2026-04-11  order 410  55 widgets  customer 234\n    11\t2026-04-12  order 411  2 widgets  customer 287\n    12\t2026-04-13  order 412  39 widgets  customer 340\n    13\t2026-04-14  order 413  76 widgets  customer 393\n    14\t2026-04-15  order 414  23 widgets  customer 446\n    15\t2026-04-16  order 415  60 widgets  customer 499\n    16\t2026-04-17  order 416  7 widgets  customer 152\n    17\t2026-04-18  order 417  44 widgets  customer 205\n    18\t2026-04-19  order 418  81 widgets  customer 258\n    19\t2026-04-20  order 419  28 widgets  customer 311\n    20\t2026-04-21  order 420  65 widgets  customer 364\n    21\t2026-04-22  order 421  12 widgets  customer 417\n    22\t2026-04-23  order 422  49 widgets  customer 470\n    23\t2026-04-24  order 423  86 widgets  customer 123\n    24\t2026-04-25  order 424  33 widgets  customer 176\n    25\t2026-04-26  order 425  70 widgets  customer 229\n    26\t2026-04-27  order 426  17 widgets  customer 282\n    27\t2026-04-28  order 427  54 widgets  customer 335\n    28\t2026-04-01  order 428  1 widgets  customer 388\n    29\t2026-04-02  order 429  38 widgets  customer 441\n    30\t2026-04-03  order 430  75 widgets  customer 494\n    31\t2026-04-04  order 431  22 widgets  customer 147\n    32\t2026-04-05  order 432  59 widgets  customer 200\n    33\t2026-04-06  order 433  6 widgets  customer 253\n    34\t2026-04-07  order 434  43 widgets  customer 306\n    35\t2026-04-08  order 435  80 widgets  customer 359"},
+    {"role": "assistant", "content": "I've read all 35 lines of orders-04.txt. Its last line is:\n\n```\n2026-04-08  order 435  80 widgets  customer 359\n```"},
+    {"role": "user", "content": "What was the last line of orders-01.txt?"},
+    {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "OAd7lELkPvNRodoEkqB5hV9F59JKXYms", "type": "function",
+         "function": {"name": "read_file", "arguments": "{\"path\":\"orders-01.txt\",\"offset\":35,\"limit\":1}"}}]},
+    {"role": "tool", "tool_call_id": "OAd7lELkPvNRodoEkqB5hV9F59JKXYms",
+     "content": "    35\t2026-01-08  order 135  47 widgets  customer 356"},
+    {"role": "assistant", "content": "The last line of orders-01.txt (line 35) is:\n\n```\n2026-01-08  order 135  47 widgets  customer 356\n```"},
+]
+```
 
 ## Step 16. `/exit` ends the session
 
