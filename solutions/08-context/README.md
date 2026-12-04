@@ -8,11 +8,11 @@ To run this solution without touching your own `agent/` folder, run commands fro
 
 | File | Lesson 7 | Lesson 8 | Status |
 |---|---|---|---|
-| `agent/context.py` | | 146 lines | **new**: estimating tokens, trimming old results, summarising the history, and the `ContextManager` that decides when |
-| `agent/loop.py` | 200 lines | 243 lines | **changed**: prepares the history before each request; compacts and retries once if the server says it's too long |
+| `agent/context.py` | | 162 lines | **new**: estimating tokens, trimming old results, summarising the history, and the `ContextManager` that decides when |
+| `agent/loop.py` | 200 lines | 247 lines | **changed**: prepares the history before each request; compacts and retries once if the server says it's too long |
 | `agent/events.py` | 18 lines | 21 lines | **changed**: an `on_compact` event |
 | `agent/cli.py` | 105 lines | 110 lines | **changed**: shows a line when the history is compacted |
-| `agent/__main__.py` | 137 lines | 139 lines | **changed**: every agent gets a `ContextManager` for the configured window |
+| `agent/__main__.py` | 144 lines | 146 lines | **changed**: every agent gets a `ContextManager` for the configured window |
 | everything else | | | unchanged |
 
 ## What lesson 7 could do, and what it couldn't
@@ -38,7 +38,8 @@ One real run, reading four 300-line files one after another, went `1142 -> 6364 
 **`trim_old_tool_results(messages, keep_recent=6, min_chars=500)`**, the cheap layer:
 
 ```python
-cutoff = len(messages) - keep_recent
+last_reply = max((i for i, m in enumerate(messages) if m.get("role") == "assistant"), default=0)
+cutoff = min(len(messages) - keep_recent, last_reply)
 for i, msg in enumerate(messages):
     content = msg.get("content")
     if (i < cutoff and msg.get("role") == "tool" and isinstance(content, str)
@@ -48,9 +49,12 @@ for i, msg in enumerate(messages):
 ```
 
 - **Only `tool` results**, only **older than the last six messages**, and only **longer than 500 characters**. Your messages, the model's messages, and short results like `Edited calc.py (1 replacement).` all stay.
+- **Results after the last assistant message always stay**, however many there are. The model hasn't seen them yet.
 - **The message stays; only its text is replaced.** So the `tool_call_id` pairing is intact, and the note tells the model something was there, and how big it was, so it knows it can read the file again.
 - **It returns a new list** and never changes the messages it was given. The loop decides whether to keep the result.
 - **No model request needed.** It's run before every request, so it has to be free.
+
+**`cut_tool_results(messages, window)`** shortens every tool result so that all of them fit in half the window together, even at one token per character. It's used only after the server has refused a request. The results that caused it are usually the newest ones, which a summary never covers.
 
 **`split_index(messages, keep_recent)`** decides where the kept part of the history starts when compacting: `keep_recent` messages from the end, then moved **backwards** until it lands on a `user` or `assistant` message. It never starts on a `tool` message, so a result always keeps the call it answers. It never moves into the system message, and it always keeps at least one message.
 
@@ -93,16 +97,16 @@ if self.context is None:
 self._prepare_context()
 try:
     return self._ask_once()
-except openai.BadRequestError as exc:
-    if not is_context_overflow(exc):
+except openai.APIError as exc:  # a BadRequestError, or a plain APIError when streaming
+    if isinstance(exc, openai.APIConnectionError) or not is_context_overflow(exc):
         raise
-    self._compact()
+    self._compact(cut_results=True)
     return self._ask_once()
 ```
 
 - **`_prepare_context`** trims old tool results, then compacts if `needs_compaction` says so.
 - **Trimming is permanent.** The trimmed list is stored back in `self.messages`, so the dropped text never costs tokens again. The full text is still in the request log.
-- **If the server rejects the request anyway**, as context overflow, the loop compacts and tries **once** more. If that fails too, the error goes up to `run` as before and ends the turn with `stop_reason="error"`. Retrying forever would just repeat the failure.
+- **If the server rejects the request anyway**, as context overflow, the loop shortens the tool results, compacts, and tries **once** more. With streaming on, LM Studio reports the overflow inside a `200` reply, so the error isn't a `BadRequestError`. If that fails too, the error goes up to `run` as before and ends the turn with `stop_reason="error"`. Retrying forever would just repeat the failure.
 - **A `400` for any other reason** isn't treated as overflow. It's raised again unchanged.
 - **`_ask_once` calls `context.observe`** after each reply, with the server's prompt-token count and the number of messages that request carried.
 - **`_compact` reports `on_compact(before, after)`**, with estimated token counts, so the terminal can tell you it happened.
@@ -143,3 +147,5 @@ AGENT_CONTEXT_WINDOW=2000 uv run python -m agent chat --root /tmp/scratch8
 Ask it to read several files one after another, and watch for `Context compacted: ...`. The window has to be this small because the practice project's files are tiny. With `4000` (a threshold of 3,200 tokens), four turns of reading every file topped out at 2,200 prompt tokens, and nothing was compacted. With `2000`, a run on 2026-11-23 compacted from the second turn on.
 
 That run also shows two things to expect from a window this small. The system prompt and tool schemas alone are about 1,270 tokens, so the history goes over the 1,600-token threshold again straight after each compaction, and compaction happens on nearly every request. And a summary can be longer than the short messages it replaces: one compaction reported `about 592 -> 654 tokens`. Compaction pays off when old messages are large, not on a toy project. Then `uv run python -m agent log` shows the `compact` request and its summary between the `main` requests. The lesson's README has the real overflow error and a compaction run. [TESTING.md](../../lessons/08-context/TESTING.md) walks through the compaction test message by message.
+
+[walkthrough.md](walkthrough.md) follows one `chat` session through this folder's code, step by step, with a window small enough that old tool results are trimmed three times and the history is compacted once. It shows every request, the arithmetic behind each decision, the summary the model wrote, and how a request that's still too big is rescued.
