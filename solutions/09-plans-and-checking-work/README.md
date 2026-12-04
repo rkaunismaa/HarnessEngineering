@@ -12,11 +12,11 @@ To run this solution without touching your own `agent/` folder, run commands fro
 | `agent/tools/registry.py` | 96 lines | 119 lines | **changed**: `validate_args` understands `enum` and arrays of objects |
 | `agent/tools/__init__.py` | 23 lines | 25 lines | **changed**: registers `todo_write` |
 | `agent/workspace.py` | 71 lines | 72 lines | **changed**: holds the plan, `ws.todos` |
-| `agent/loop.py` | 247 lines | 269 lines | **changed**: an optional check before "done" is accepted |
-| `agent/__main__.py` | 139 lines | 156 lines | **changed**: `--verify COMMAND` |
+| `agent/loop.py` | 247 lines | 276 lines | **changed**: an optional check before "done" is accepted |
+| `agent/__main__.py` | 146 lines | 167 lines | **changed**: `--verify COMMAND` |
 | `agent/prompt.py` | 83 lines | 85 lines | **changed**: two more tool rules: plan with `todo_write`, run the tests |
 | `agent/events.py` | 21 lines | 24 lines | **changed**: an `on_verify` event |
-| `agent/cli.py` | 110 lines | 122 lines | **changed**: shows the plan, and each check's result |
+| `agent/cli.py` | 110 lines | 124 lines | **changed**: shows the plan, and each check's result |
 | everything else | | | unchanged |
 
 Two independent features, each touching several files: **a plan the model keeps**, and **a check the harness runs**.
@@ -94,7 +94,7 @@ elif expected == "object" and "properties" in spec:
 `Agent` takes two new arguments: `verify`, a function returning `(passed, output)`, and `max_verify_attempts` (default 2). When a reply has no tool calls:
 
 ```python
-if self.verify is None:
+if self.verify is None or not (self.verify_unchanged or self._acted):
     return TurnResult(message["content"] or "", "done", turns, usage)
 verified, output = self.verify()
 self.events.on_verify(verified, output)
@@ -124,6 +124,7 @@ Fix the problem, then finish.
 - **It gives up after `max_verify_attempts` failed checks** (2 by default), and the run ends with `stop_reason="done"` and `verified=False`. A model that can't fix it shouldn't be kept looping, and the failure is reported, not hidden.
 - **Each continuation is a normal request**, so it counts towards `max_turns`.
 - **`TurnResult.verified` has three values:** `True` (checked and passed), `False` (the last check failed), and `None` (no check ran at all). It's the result of the last check that ran, whatever stopped the run: if a check failed and the run then hit `max_turns`, `stop_reason` is `"max_turns"` and `verified` is `False`. Lesson 11's evaluation reports them separately.
+- **`verify_unchanged=False` skips the check when the run changed nothing**: no file edited and no command run. `chat` uses it, so a greeting doesn't send the model off to fix tests. `ask` keeps the default and always checks, because a model that says "done" without doing anything is what the check is there to catch.
 - **No `verify` means lesson 8's behaviour, exactly.**
 
 ### `agent/__main__.py` (changed): `--verify`
@@ -143,6 +144,7 @@ def _make_verify(ws: Workspace, command: str):
 - **It uses `run_shell`, from lesson 5**, so the check runs in the same sandbox as the model's own commands.
 - **It doesn't go through the permission policy.** You typed the command yourself, on the command line.
 - **The timeout is 300 seconds,** not `bash`'s 30, because a test suite can be slow.
+- **A run that gave up says so.** `ask` prints `The automatic check still fails.` and exits with code 1. `chat` prints `Stopped: the check still fails.`
 - **The loop only sees `verify()`.** A test can pass a scripted function, and lesson 11 builds a different one.
 
 ### `agent/prompt.py` (changed): two more rules
@@ -182,3 +184,5 @@ uv run python -m agent ask "The tests in this project fail. Fix the code so they
 ```
 
 Watch for `[Automatic check failed]` in the log, and what the model did next. Run `chat` instead of `ask` to see the plan in magenta whenever the model updates it. The lesson's README has measured runs of the 4B with and without `--verify`. [TESTING.md](../../lessons/09-plans-and-checking-work/TESTING.md) walks through a scripted fail-then-fix run message by message.
+
+[walkthrough.md](walkthrough.md) follows one `chat` turn through this folder's code, step by step: the model writes a plan, fixes the two functions it was asked to fix, and says it's done. The check then fails on a third function, and the harness sends it back. It shows every request, the complete history after each one, and what to watch out for with `--verify`.
