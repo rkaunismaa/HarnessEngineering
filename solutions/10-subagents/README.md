@@ -8,10 +8,10 @@ To run this solution without touching your own `agent/` folder, run commands fro
 
 | File | Lesson 9 | Lesson 10 | Status |
 |---|---|---|---|
-| `agent/tools/subagent.py` | | 61 lines | **new**: the `subagent` tool, which runs a second agent |
+| `agent/tools/subagent.py` | | 74 lines | **new**: the `subagent` tool, which runs a second agent |
 | `agent/tools/registry.py` | 119 lines | 129 lines | **changed**: `ToolRegistry.subset`, a smaller registry with only some tools |
-| `agent/tools/__init__.py` | 25 lines | 39 lines | **changed**: registers `subagent` when it's given a client and model |
-| `agent/__main__.py` | 167 lines | 170 lines | **changed**: builds the client, log and policy once, and shares them with the tools |
+| `agent/tools/__init__.py` | 25 lines | 41 lines | **changed**: registers `subagent` when it's given a client and model |
+| `agent/__main__.py` | 167 lines | 171 lines | **changed**: builds the client, log and policy once, and shares them with the tools |
 | everything else | | | unchanged |
 
 **The loop didn't change.** A subagent is just another `Agent`, built inside a tool's function. Everything the earlier lessons built (the loop guard, permissions, context management, logging) works for it as it is.
@@ -40,8 +40,12 @@ def subagent(task: str) -> str:
                   max_turns=SUBAGENT_MAX_TURNS,
                   permissions=permissions, workspace=workspace,
                   log=log.with_agent(f"subagent-{runs}") if log else None,
-                  context=ContextManager(context_window) if context_window else None)
+                  context=ContextManager(context_window) if context_window else None,
+                  sampling=sampling)
+    ...                          # swap in a new FileTracker while the helper runs
     result = agent.run(task)
+    if result.stop_reason == "interrupted":
+        raise KeyboardInterrupt  # Ctrl-C is meant for the parent's turn too
     if result.stop_reason == "max_turns":
         return f"Subagent stopped after {SUBAGENT_MAX_TURNS} turns without finishing."
     if result.stop_reason != "done":
@@ -64,6 +68,9 @@ def subagent(task: str) -> str:
 | `context=ContextManager(...)` | the same window | a helper reading many files can be compacted too |
 | `truncate(..., SUBAGENT_MAX_ANSWER)` | 4,000 characters | if the helper ignores "answer concisely", the parent still gets a bounded result, start and end kept |
 
+- **The helper has its own list of files read.** The tools are shared, so `workspace.tracker` is replaced while the helper runs and put back afterwards. Otherwise the parent could edit a file that only the helper has seen, and lesson 4's check would allow it.
+- **Ctrl-C stops the parent too.** The helper's `run` catches the interrupt, so the tool raises it again.
+- **The sampling settings are the parent's**, so `AGENT_SEED` makes the whole run repeatable.
 - **The client and model are the parent's.** Both agents talk to the same server and model.
 - **There's no approver.** The helper only has read-only tools, which lesson 5's policy allows without asking. Only a deny rule can stop one, and that needs no approver.
 - **Failures become results, as everywhere since lesson 3.** A helper that runs out of requests, or whose request fails, gives the parent a clear message. The parent can try something else, or answer from what it has.
@@ -83,7 +90,7 @@ def subset(self, names: Iterable[str]) -> "ToolRegistry":
     return sub
 ```
 
-A new registry with only the named tools. The `Tool` objects are **shared, not copied**, so the helper's `read_file` is the parent's `read_file`, working in the same `Workspace`, with the same read tracker and the same path check. Unknown names are skipped, and the original registry is unchanged.
+A new registry with only the named tools. The `Tool` objects are **shared, not copied**, so the helper's `read_file` is the parent's `read_file`, working in the same `Workspace`, with the same path check. The read tracker is swapped while the helper runs (above). Unknown names are skipped, and the original registry is unchanged.
 
 ### `agent/tools/__init__.py` (changed): registering it
 
@@ -98,7 +105,8 @@ client = make_client(config)
 log = RequestLog.for_session(config.log_dir)
 permissions = PermissionPolicy(allow=args.allow)
 tools = make_default_tools(ws, client=client, model=config.model, log=log,
-                           context_window=config.context_window, permissions=permissions)
+                           context_window=config.context_window, permissions=permissions,
+                           sampling=config.sampling())
 ```
 
 These three used to be created inside the `Agent(...)` call. Now they're made first, because the tools need them too, and the **same objects** go to both the tools and the parent `Agent`:
@@ -127,3 +135,5 @@ uv run python -m agent log
 ```
 
 The log shows `[main]` and `[subagent-1]` entries interleaved: the parent's request that called `subagent`, the helper's requests, then the parent's request with the helper's answer. The lesson's README has the token measurements with and without a helper. [TESTING.md](../../lessons/10-subagents/TESTING.md) walks through four requests of one scripted run, showing that the file's text reaches the helper and never the parent.
+
+[walkthrough.md](walkthrough.md) follows one `chat` turn through this folder's code, step by step: the main agent hands a search to a helper, the helper reads three files, and only its answer comes back. It shows every request from both agents, both complete histories, and what the helper cost compared with doing without one.
