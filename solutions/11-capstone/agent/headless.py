@@ -62,7 +62,8 @@ def run_task(task: str, root: Path, config: Config, *, client=None, require_sand
     log = log if log is not None else RequestLog.for_session(config.log_dir)
     permissions = PermissionPolicy(auto_approve=True)
     tools = make_default_tools(ws, client=client, model=config.model, log=log,
-                               context_window=config.context_window, permissions=permissions)
+                               context_window=config.context_window, permissions=permissions,
+                               sampling=config.sampling())
     agent = Agent(client, config.model, tools, system=build_system_prompt(ws, tools), log=log,
                   max_turns=max_turns, permissions=permissions, workspace=ws, stream=False,
                   context=ContextManager(config.context_window),

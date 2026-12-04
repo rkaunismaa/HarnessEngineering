@@ -82,7 +82,8 @@ def _build_agent(args, **agent_kwargs) -> Agent | None:
     log = RequestLog.for_session(config.log_dir)
     permissions = PermissionPolicy(allow=args.allow)
     tools = make_default_tools(ws, client=client, model=config.model, log=log,
-                               context_window=config.context_window, permissions=permissions)
+                               context_window=config.context_window, permissions=permissions,
+                               sampling=config.sampling())
     if getattr(args, "verify", None):
         agent_kwargs["verify"] = _make_verify(ws, args.verify)
     return Agent(client, config.model, tools,

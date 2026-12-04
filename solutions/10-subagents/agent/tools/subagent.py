@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from ..log import RequestLog
-from ..workspace import Workspace
+from ..workspace import FileTracker, Workspace
 from .registry import Tool, ToolRegistry, truncate
 
 from typing import TYPE_CHECKING
@@ -24,7 +24,8 @@ def make_subagent_tool(client, model: str, tools: ToolRegistry, *,
                        log: RequestLog | None = None,
                        context_window: int | None = None,
                        permissions: PermissionPolicy | None = None,
-                       workspace: Workspace | None = None) -> Tool:
+                       workspace: Workspace | None = None,
+                       sampling: dict | None = None) -> Tool:
     from ..context import ContextManager
     from ..loop import Agent  # imported here: loop.py imports this package
 
@@ -37,8 +38,20 @@ def make_subagent_tool(client, model: str, tools: ToolRegistry, *,
                       max_turns=SUBAGENT_MAX_TURNS,
                       permissions=permissions, workspace=workspace,
                       log=log.with_agent(f"subagent-{runs}") if log else None,
-                      context=ContextManager(context_window) if context_window else None)
-        result = agent.run(task)
+                      context=ContextManager(context_window) if context_window else None,
+                      sampling=sampling)
+        # The tools are shared, so give the helper its own list of files read. Otherwise the
+        # parent could edit a file that only the helper has seen.
+        parents_tracker = workspace.tracker if workspace else None
+        if workspace:
+            workspace.tracker = FileTracker()
+        try:
+            result = agent.run(task)
+        finally:
+            if workspace:
+                workspace.tracker = parents_tracker
+        if result.stop_reason == "interrupted":
+            raise KeyboardInterrupt  # Ctrl-C is meant for the parent's turn too
         if result.stop_reason == "max_turns":
             return f"Subagent stopped after {SUBAGENT_MAX_TURNS} turns without finishing."
         if result.stop_reason != "done":

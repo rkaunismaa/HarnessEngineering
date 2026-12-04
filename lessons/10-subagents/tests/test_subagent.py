@@ -138,6 +138,59 @@ def test_subagent_obeys_parent_deny_rules(tmp_path):
     assert "hunter2" not in json.dumps(agent.messages)
 
 
+def test_ctrl_c_during_the_helper_stops_the_parent_too(tmp_path):
+    def interrupted():
+        raise KeyboardInterrupt
+
+    agent, client = make(tmp_path, [delegate(), reply(content="never asked for")])
+    real_create, calls = client.chat.completions.create, []
+
+    def create(**kwargs):
+        calls.append(kwargs)
+        return interrupted() if len(calls) == 2 else real_create(**kwargs)
+    client.chat.completions.create = create
+    result = agent.run("go")
+    assert result.stop_reason == "interrupted"
+    assert len(calls) == 2  # the parent made no further request
+    assert agent.messages[-1]["content"] == "Error: interrupted by the user."
+
+
+def test_helper_reads_do_not_count_as_the_parents(tmp_path):
+    (tmp_path / "a.py").write_text("x = 1\n")
+    (tmp_path / "b.py").write_text("y = 1\n")
+    edit = {"old_string": " = 1", "new_string": " = 2"}
+    script = [reply(tool_calls=[call("read_file", {"path": "b.py"})]),
+              delegate(), reply(tool_calls=[call("read_file", {"path": "a.py"})]),
+              reply(content="a.py holds x"),
+              reply(tool_calls=[call("edit_file", {"path": "a.py", **edit}),
+                                call("edit_file", {"path": "b.py", **edit})]),
+              reply(content="done")]
+    agent, _ = make(tmp_path, script)
+    agent.run("go")
+    refused, edited = [m["content"] for m in agent.messages if m["role"] == "tool"][-2:]
+    assert refused == "Error: read the file with read_file before editing it."
+    assert edited.startswith("Edited b.py")  # what the parent read itself still counts
+    assert (tmp_path / "a.py").read_text() == "x = 1\n"
+
+
+def test_helper_uses_the_parents_sampling_settings(tmp_path):
+    client = FakeClient([delegate(), reply(content="found"), reply(content="ok")])
+    ws = Workspace(tmp_path)
+    tools = make_default_tools(ws, client=client, model="m", sampling={"seed": 42})
+    Agent(client, "m", tools, workspace=ws, sampling={"seed": 42}).run("go")
+    assert [r.get("seed") for r in client.requests] == [42, 42, 42]
+
+
+def test_cli_passes_sampling_to_the_helper(tmp_path, monkeypatch, capsys):
+    from agent import __main__ as cli
+    client = FakeClient([delegate(), reply(content="found"), reply(content="ok")])
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AGENT_SEED", "42")
+    monkeypatch.setattr(cli, "make_client", lambda config: client)
+    assert cli.main(["ask", "go", "--root", str(tmp_path), "--no-sandbox"]) == 0
+    assert [r.get("seed") for r in client.requests] == [42, 42, 42]
+
+
 def test_subagent_empty_task_is_a_schema_error(tmp_path):
     ws = Workspace(tmp_path)
     tools = make_default_tools(ws, client=FakeClient([]), model="m")

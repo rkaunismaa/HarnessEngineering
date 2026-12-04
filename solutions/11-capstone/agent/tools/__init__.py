@@ -23,7 +23,8 @@ def make_default_tools(ws: Workspace, *,
                        confirm_bash: Callable[[str], bool] | None = None,
                        client=None, model: str | None = None, log: RequestLog | None = None,
                        context_window: int | None = None,
-                       permissions: PermissionPolicy | None = None) -> ToolRegistry:
+                       permissions: PermissionPolicy | None = None,
+                       sampling: dict | None = None) -> ToolRegistry:
     registry = ToolRegistry()
     registry.register(make_read_file(ws))
     registry.register(make_list_files(ws))
@@ -35,5 +36,6 @@ def make_default_tools(ws: Workspace, *,
     if client is not None and model:
         registry.register(make_subagent_tool(client, model, registry, log=log,
                                              context_window=context_window,
-                                             permissions=permissions, workspace=ws))
+                                             permissions=permissions, workspace=ws,
+                                             sampling=sampling))
     return registry

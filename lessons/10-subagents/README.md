@@ -42,26 +42,29 @@ The helper gets `read_file`, `list_files` and `search` only: no `edit_file`, `wr
 
 New: `agent/tools/subagent.py`. Changed: `agent/tools/registry.py`, `agent/tools/__init__.py`, `agent/__main__.py`. Tests: `lessons/10-subagents/tests/`.
 
-**`ToolRegistry.subset(names: Iterable[str]) -> ToolRegistry`**: a new registry holding only the named tools, in the order given. Names that do not exist are skipped silently. The `Tool` objects are shared with the original, not copied, so the helper's `read_file` uses the same `Workspace` and `FileTracker` as the parent's. The original registry is unchanged.
+**`ToolRegistry.subset(names: Iterable[str]) -> ToolRegistry`**: a new registry holding only the named tools, in the order given. Names that do not exist are skipped silently. The `Tool` objects are shared with the original, not copied, so the helper's `read_file` uses the same `Workspace` as the parent's. The original registry is unchanged.
 
 **`agent/tools/subagent.py`**:
 - `SUBAGENT_TOOLS = ("read_file", "list_files", "search")`, `SUBAGENT_MAX_TURNS = 20`, `SUBAGENT_MAX_ANSWER = 4000`.
-- `make_subagent_tool(client, model: str, tools: ToolRegistry, *, log: RequestLog | None = None, context_window: int | None = None, permissions: PermissionPolicy | None = None, workspace: Workspace | None = None) -> Tool`. The tool is named `subagent`, takes one required string `task`, and has `read_only=True` (it asks nothing of the user itself; the helper's tools are all read-only).
+- `make_subagent_tool(client, model: str, tools: ToolRegistry, *, log: RequestLog | None = None, context_window: int | None = None, permissions: PermissionPolicy | None = None, workspace: Workspace | None = None, sampling: dict | None = None) -> Tool`. The tool is named `subagent`, takes one required string `task`, and has `read_only=True` (it asks nothing of the user itself; the helper's tools are all read-only).
 - Each call builds a fresh `Agent` with `tools.subset(SUBAGENT_TOOLS)`, `max_turns=SUBAGENT_MAX_TURNS`, `approver=None`, and no `events`, `stream` or `verify`. It gets the `permissions` policy and `workspace` the tool was built with (both optional; with no policy every call runs). Every helper tool is read-only, so the only decision the policy can make is deny: a denied call returns the lesson 5 string `Error: this call is blocked by a deny rule.` With `context_window` given it also gets its own new `ContextManager(context_window)`; otherwise no context manager.
 - Its system prompt is this text exactly:
   > You are a search subagent. You can only read: you have read_file, list_files and search, and you cannot change anything. Find the answer to the task you are given. Answer concisely: name the files and line numbers that matter and quote only the lines needed. Do not paste whole files.
+- It gets the parent's `sampling` settings, so `AGENT_SEED` covers it too.
+- It has its own `FileTracker`: replace `workspace.tracker` while the helper runs, and put the parent's back afterwards (use `finally`). Otherwise the parent could edit a file that only the helper has read.
 - Its history is `[system, user(task)]` and nothing else: two messages in its first request. The parent's conversation is not passed.
 - With a `log`, the helper logs through `log.with_agent(f"subagent-{k}")`, where `k` counts from 1 per tool instance (per `make_subagent_tool` call), so the second delegation in a session is `subagent-2` in `python -m agent log`.
 - Results:
   - `stop_reason == "done"`: `truncate(final_text, SUBAGENT_MAX_ANSWER)`.
   - `"max_turns"`: `f"Subagent stopped after {SUBAGENT_MAX_TURNS} turns without finishing."`
+  - `"interrupted"`: raise `KeyboardInterrupt` again, so that Ctrl-C ends the parent's turn too.
   - anything else: `f"Error: subagent failed: {error}"`, with the `Agent`'s own error message.
 - The parent's registry still applies its usual validation: a call without `task` gives `Error: missing required parameter 'task'`.
 - Import `Agent` inside `make_subagent_tool`, not at the top of the module. `loop.py` imports the `tools` package, and `tools/__init__.py` imports this module, so a top-level import is circular.
 
-**`make_default_tools(ws, *, confirm_bash=None, client=None, model=None, log=None, context_window=None, permissions: PermissionPolicy | None = None)`**: registers `subagent` only when both `client` and `model` are given, and passes it `permissions` and `ws` so the helper obeys the parent's deny rules. It is registered last, and the helper's tool set comes from the registry as it is when called.
+**`make_default_tools(ws, *, confirm_bash=None, client=None, model=None, log=None, context_window=None, permissions: PermissionPolicy | None = None, sampling: dict | None = None)`**: registers `subagent` only when both `client` and `model` are given, and passes it `permissions` and `ws` so the helper obeys the parent's deny rules. It is registered last, and the helper's tool set comes from the registry as it is when called.
 
-**CLI**: `_build_agent` creates the client and the request log once and passes `client`, `model`, `log`, `context_window=config.context_window` and the same `PermissionPolicy` the parent uses to `make_default_tools`, so `ask` and `chat` offer `subagent` and the log shows both agents' requests in one file.
+**CLI**: `_build_agent` creates the client and the request log once and passes `client`, `model`, `log`, `context_window=config.context_window` the same `PermissionPolicy` the parent uses and `sampling=config.sampling()` to `make_default_tools`, so `ask` and `chat` offer `subagent` and the log shows both agents' requests in one file.
 
 The tool description is what makes the model use it. Say what it is for (searches that would otherwise fill the history), that it can only read, and that it cannot see the conversation, so the `task` must be complete.
 

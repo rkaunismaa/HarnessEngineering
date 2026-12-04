@@ -1,6 +1,6 @@
 # How the lesson 10 tests work
 
-Against the reference solution: 11 passed, 1 skipped (the live test). The live test passes too with `--live` (9.4 s against the 27B).
+Against the reference solution: 15 passed, 1 skipped (the live test). The live test passes too with `--live` (9.4 s against the 27B).
 
 ```
 uv run pytest lessons/10-subagents
@@ -33,7 +33,7 @@ The test helpers come from:
 
 | Test file | Tests |
 |---|---|
-| `lessons/10-subagents/tests/test_subagent.py` | 12 tests: `test_live_subagent_search`, `test_parent_sees_only_answer`, `test_registry_subset`, `test_subagent_answer_truncated`, `test_subagent_empty_task_is_a_schema_error`, `test_subagent_error`, `test_subagent_fresh_context`, `test_subagent_gets_only_read_tools`, `test_subagent_log_tag`, `test_subagent_max_turns_message`, `test_subagent_obeys_parent_deny_rules`, `test_subagent_registered_only_with_client` |
+| `lessons/10-subagents/tests/test_subagent.py` | 16 tests: `test_cli_passes_sampling_to_the_helper`, `test_ctrl_c_during_the_helper_stops_the_parent_too`, `test_helper_reads_do_not_count_as_the_parents`, `test_helper_uses_the_parents_sampling_settings`, `test_live_subagent_search`, `test_parent_sees_only_answer`, `test_registry_subset`, `test_subagent_answer_truncated`, `test_subagent_empty_task_is_a_schema_error`, `test_subagent_error`, `test_subagent_fresh_context`, `test_subagent_gets_only_read_tools`, `test_subagent_log_tag`, `test_subagent_max_turns_message`, `test_subagent_obeys_parent_deny_rules`, `test_subagent_registered_only_with_client` |
 
 </details>
 
@@ -154,6 +154,9 @@ The file's text is in the subagent's request 2 and nowhere in the parent's histo
 - **`test_subagent_max_turns_message`**: the helper keeps calling `list_files` until it hits `SUBAGENT_MAX_TURNS`. The parent gets `Subagent stopped after N turns without finishing.`, and the request count is exactly 1 + N + 1.
 - **`test_subagent_answer_truncated`**: a 10,000-character answer is cut to about `SUBAGENT_MAX_ANSWER`, keeping the start and the end. A huge helper answer would undo the saving.
 - **`test_subagent_error`**: the helper's request fails with a connection error. The parent gets the tool result `Error: subagent failed: ...` and carries on to its own answer.
+- **`test_ctrl_c_during_the_helper_stops_the_parent_too`**: Ctrl-C arrives during the helper's request. The parent must end with `interrupted`, and make no further request.
+- **`test_helper_reads_do_not_count_as_the_parents`**: the helper reads `a.py`, and the parent reads `b.py`. The parent's edit of `a.py` must be refused, and its edit of `b.py` must work.
+- **`test_helper_uses_the_parents_sampling_settings`**, **`test_cli_passes_sampling_to_the_helper`**: with a seed set, the parent's and the helper's requests all carry it.
 - **`test_subagent_empty_task_is_a_schema_error`**: `{}` is rejected by lesson 3's validator before any helper starts.
 
 ### Permissions carry over
