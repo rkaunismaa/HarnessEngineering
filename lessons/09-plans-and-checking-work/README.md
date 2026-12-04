@@ -56,13 +56,15 @@ New: `agent/tools/todo.py`. Changed: `agent/workspace.py`, `agent/tools/registry
 - With `verify=None` nothing changes and `TurnResult.verified` is `None`.
 - When a reply has no tool calls (after it is appended to the history) and `verify` is set: call it and tell `events.on_verify(passed, output)`. If it passed, finish with `verified=True`. If it failed and fewer than `max_verify_attempts` checks have failed in this `run`, append `{"role": "user", "content": f"[Automatic check failed]\n{output}\nFix the problem, then finish."}` (the output cut with `truncate`) and ask the model again. Otherwise finish with `verified=False`. Either way `stop_reason` is `"done"`.
 - Failures are counted per `run()`, so each user message gets a fresh budget. Requests made after a failed check count toward `turns` and `max_turns`. If `max_turns` runs out after a failed check, the result is `"max_turns"` with `verified=False`.
+- `verify_unchanged: bool = True` is another argument. When it's `False`, the check is skipped (and `verified` stays `None`) if no tool that can change things, meaning one without `read_only`, has run since the start of this `run()`.
+- If the run ends with an error or an interrupt after a failed check, `verified` is still `False`.
 - `TurnResult` gains `verified: bool | None = None`. It has a default so older constructions still work.
 
 **`AgentEvents.on_verify(passed: bool, output: str)`**: does nothing by default. The chat UI prints `Check passed.` or `Check failed:` and a preview of the output. It also prints the full result of `todo_write` (instead of a three-line preview), so the list is visible as it changes.
 
 **`build_system_prompt`** gains two rules in the tool section: for work with several steps, keep a list with `todo_write` (send the whole list each time; one item `in_progress`); and before finishing a code change, run the tests.
 
-**CLI**: `ask` and `chat` take `--verify COMMAND`. The check runs `COMMAND` with `run_shell(ws, COMMAND, timeout=300)` (inside the sandbox when it is enabled); it passes when the exit code is 0, and the output sent back is the command's output followed by `[exit code: N]` (or `[timed out after 300s]`).
+**CLI**: `ask` and `chat` take `--verify COMMAND`. `chat` passes `verify_unchanged=False`, so a greeting isn't checked. When `verified` is `False`, `ask` also prints `The automatic check still fails.` to stderr and exits with code 1, and `chat` prints a line containing `the check still fails`. The check runs `COMMAND` with `run_shell(ws, COMMAND, timeout=300)` (inside the sandbox when it is enabled); it passes when the exit code is 0, and the output sent back is the command's output followed by `[exit code: N]` (or `[timed out after 300s]`).
 
 ## Tests
 
@@ -96,7 +98,5 @@ Try the same with only one or two bugs: if the 4B fixes everything unaided, the 
 
 ## Extras
 
-- Make the check run only when files were changed during the run.
 - Show `ws.todos` in the system prompt (or re-inject it after a compaction) so the plan survives context trimming.
 - Add `TaskCreate`/`TaskUpdate`-style tools: one item at a time, with an id.
-- Let `ask` exit with a non-zero code when `verified` is `False`.

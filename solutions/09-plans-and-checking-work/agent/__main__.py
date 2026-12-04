@@ -101,13 +101,17 @@ def _ask(args) -> int:
         print(f"Stopped after {result.turns} requests without a final answer.", file=sys.stderr)
         return 1
     print(result.final_text)
+    if result.verified is False:
+        print("The automatic check still fails.", file=sys.stderr)
+        return 1
     return 0
 
 
 def _chat(args) -> int:
     console = Console()
     events = ConsoleEvents(console)
-    agent = _build_agent(args, events=events, stream=True)
+    # A question or a greeting changes nothing, so there's nothing to check afterwards.
+    agent = _build_agent(args, events=events, stream=True, verify_unchanged=False)
     if agent is None:
         return 1
     return chat_loop(agent, events, console)

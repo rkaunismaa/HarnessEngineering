@@ -1,6 +1,6 @@
 # How the lesson 9 tests work
 
-Against the reference solution: 13 passed, 1 skipped (the live test). The live test passes too with `--live` (11.8 s against the 27B).
+Against the reference solution: 18 passed, 1 skipped (the live test). The live test passes too with `--live` (11.8 s against the 27B).
 
 ```
 uv run pytest lessons/09-plans-and-checking-work
@@ -31,7 +31,7 @@ The test helpers come from:
 | Test file | Tests |
 |---|---|
 | `lessons/09-plans-and-checking-work/tests/test_todo.py` | 7 tests: `test_live_uses_todo`, `test_todo_bad_status`, `test_todo_replace_and_render`, `test_todo_schema_has_enum`, `test_todo_through_agent_and_prompt`, `test_todo_two_in_progress_error`, `test_validate_args_arrays_of_objects` |
-| `lessons/09-plans-and-checking-work/tests/test_verify.py` | 7 tests: `test_cli_verify_option`, `test_max_verify_attempts_and_counts_reset_per_run`, `test_no_verify_is_none`, `test_verify_fail_then_fix`, `test_verify_gives_up`, `test_verify_pass_first_time`, `test_verify_skipped_when_tool_calls_and_when_not_done` |
+| `lessons/09-plans-and-checking-work/tests/test_verify.py` | 12 tests: `test_ask_says_when_the_check_failed`, `test_chat_does_not_check_a_greeting`, `test_chat_says_when_it_gave_up`, `test_cli_verify_option`, `test_failed_check_is_reported_however_the_run_ends`, `test_max_verify_attempts_and_counts_reset_per_run`, `test_no_verify_is_none`, `test_verify_fail_then_fix`, `test_verify_gives_up`, `test_verify_pass_first_time`, `test_verify_skipped_when_tool_calls_and_when_not_done`, `test_verify_unchanged_false_checks_only_after_a_change` |
 
 </details>
 
@@ -161,6 +161,10 @@ The test checks:
 - **`test_verify_gives_up`**: the check never passes. With the default `max_verify_attempts=2`, the run ends after two checks and two requests with `verified is False`, but `stop_reason == "done"`. The third scripted reply is never requested. The failure is reported, not hidden, and the agent doesn't loop forever.
 - **`test_max_verify_attempts_and_counts_reset_per_run`**: with `max_verify_attempts=3` there are three checks, and a second `run` gets a fresh three (6 in total).
 - **`test_verify_skipped_when_tool_calls_and_when_not_done`**: the check only runs when the model *finishes*, meaning a reply with no tool calls. A run stopped by `max_turns` isn't checked, and `verified is None`.
+- **`test_failed_check_is_reported_however_the_run_ends`**: a check fails, then the server fails, or Ctrl-C arrives during the next check. `verified` must be `False`, not `None`.
+- **`test_verify_unchanged_false_checks_only_after_a_change`**: a greeting and a `list_files` aren't checked, and a `write_file` is. The next greeting isn't checked again.
+- **`test_chat_does_not_check_a_greeting`**: the `chat` command really uses that setting.
+- **`test_ask_says_when_the_check_failed`**, **`test_chat_says_when_it_gave_up`**: a check that never passes is reported, not hidden behind the model's summary.
 - **`test_no_verify_is_none`**: without `verify`, `verified is None`. A `TurnResult` built the old way, without that field, still works.
 - **`test_cli_verify_option`**: `--verify "echo oops; exit 3"` parses, and `_make_verify` turns it into a function returning `(False, output containing "oops")`. `true` gives `ok`.
 

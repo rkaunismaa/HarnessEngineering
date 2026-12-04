@@ -1,7 +1,7 @@
 from agent.loop import Agent
 from agent.tools import make_default_tools
 from agent.workspace import Workspace
-from testing.fake_model import FakeClient, call, reply
+from testing.fake_model import FakeClient, call, connection_error, reply
 
 PREFIX = "[Automatic check failed]\n"
 
@@ -98,3 +98,72 @@ def test_cli_verify_option(tmp_path):
     assert ok is False and "oops" in output
     ok, _ = _make_verify(Workspace(tmp_path), "true")()
     assert ok is True
+
+
+def test_failed_check_is_reported_however_the_run_ends(tmp_path):
+    verify, _ = scripted_verify([(False, "bad")])
+    agent, _ = make(tmp_path, [reply(content="done"), connection_error()], verify=verify)
+    result = agent.run("go")
+    assert result.stop_reason == "error" and result.verified is False
+
+    results = iter([(False, "bad")])
+
+    def interrupted_second_time():
+        try:
+            return next(results)
+        except StopIteration:
+            raise KeyboardInterrupt from None
+    agent, _ = make(tmp_path, [reply(content="done")] * 2, verify=interrupted_second_time)
+    result = agent.run("go")
+    assert result.stop_reason == "interrupted" and result.verified is False
+
+
+def test_verify_unchanged_false_checks_only_after_a_change(tmp_path):
+    verify, seen = scripted_verify([(True, "ok")])
+    script = [reply(content="hello"),
+              reply(tool_calls=[call("list_files", {})]), reply(content="just looked"),
+              reply(tool_calls=[call("write_file", {"path": "f.txt", "content": "x"})]),
+              reply(content="changed it"),
+              reply(content="bye")]
+    agent, _ = make(tmp_path, script, verify=verify, verify_unchanged=False)
+    assert agent.run("say hello").verified is None and not seen
+    assert agent.run("what is here?").verified is None and not seen
+    assert agent.run("write f.txt").verified is True and len(seen) == 1
+    assert agent.run("say bye").verified is None and len(seen) == 1  # per message
+
+
+def test_chat_does_not_check_a_greeting(tmp_path, monkeypatch):
+    from agent import __main__ as cli
+    monkeypatch.chdir(tmp_path)
+    built = []
+    monkeypatch.setattr(cli, "chat_loop", lambda agent, events, console: built.append(agent) or 0)
+    monkeypatch.setattr(cli, "make_client", lambda config: FakeClient([reply(content="hello")]))
+    assert cli.main(["chat", "--root", str(tmp_path), "--no-sandbox", "--verify", "false"]) == 0
+    result = built[0].run("say hello")
+    assert result.stop_reason == "done" and result.verified is None and result.turns == 1
+
+
+def test_ask_says_when_the_check_failed(tmp_path, monkeypatch, capsys):
+    from agent import __main__ as cli
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli, "make_client",
+                        lambda config: FakeClient([reply(content="all done")] * 2))
+    code = cli.main(["ask", "go", "--root", str(tmp_path), "--no-sandbox", "--verify", "false"])
+    captured = capsys.readouterr()
+    assert code == 1
+    assert "all done" in captured.out and "check" in captured.err.lower()
+
+
+def test_chat_says_when_it_gave_up(tmp_path):
+    import io
+    from rich.console import Console
+    from agent.cli import ConsoleEvents, chat_loop
+    out = io.StringIO()
+    console = Console(file=out, width=80)
+    events = ConsoleEvents(console)
+    verify, _ = scripted_verify([(False, "bad")])
+    agent, _ = make(tmp_path, [reply(content="done")] * 2, verify=verify, events=events,
+                    stream=True)
+    lines = iter(["go", "/exit"])
+    chat_loop(agent, events, console, read_input=lambda prompt: next(lines))
+    assert "still fails" in out.getvalue()

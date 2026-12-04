@@ -50,7 +50,7 @@ class Agent:
                  events: AgentEvents | None = None, stream: bool = False,
                  context: ContextManager | None = None,
                  verify: Callable[[], tuple[bool, str]] | None = None,
-                 max_verify_attempts: int = 2,
+                 max_verify_attempts: int = 2, verify_unchanged: bool = True,
                  sampling: dict | None = None):
         self.client = client
         self.model = model
@@ -66,6 +66,8 @@ class Agent:
         self.max_turns = max_turns
         self.verify = verify  # None: a reply without tool calls ends the run unchecked
         self.max_verify_attempts = max_verify_attempts
+        self.verify_unchanged = verify_unchanged  # False: no check if this run changed nothing
+        self._acted = False  # a tool that can change things has run during this run()
         self._last_call: tuple[str, str] | None = None
         self._repeats = 0
         self.messages: list[dict] = []
@@ -79,18 +81,20 @@ class Agent:
         failed_checks = 0
         verified: bool | None = None
         self._last_call, self._repeats = None, 0
+        self._acted = False
         try:
             while turns < self.max_turns:
                 try:
                     message, tool_calls, turn_usage = self._ask_model()
                 except openai.APIError as exc:
-                    return TurnResult("", "error", turns, usage, f"Model request failed: {error_text(exc)}")
+                    return TurnResult("", "error", turns, usage,
+                                      f"Model request failed: {error_text(exc)}", verified)
                 turns += 1
                 if turn_usage:
                     usage += turn_usage
                 self.messages.append(message)
                 if not tool_calls:
-                    if self.verify is None:
+                    if self.verify is None or not (self.verify_unchanged or self._acted):
                         return TurnResult(message["content"] or "", "done", turns, usage)
                     verified, output = self.verify()
                     self.events.on_verify(verified, output)
@@ -110,7 +114,7 @@ class Agent:
             return TurnResult(message["content"] or "", "done", turns, usage, verified=verified)
         except KeyboardInterrupt:
             self._repair_history()
-            return TurnResult("", "interrupted", turns, usage)
+            return TurnResult("", "interrupted", turns, usage, verified=verified)
 
     def _ask_model(self):
         """One model request. Returns ``(message_dict, tool_calls, usage or None)``. With a
@@ -237,6 +241,9 @@ class Agent:
         refusal = self._permission_refusal(fn.name, fn.arguments)
         if refusal:
             return refusal
+        tool = self.tools.get(fn.name)
+        if tool is not None and not tool.read_only:
+            self._acted = True
         return self.tools.dispatch(fn.name, fn.arguments)
 
     def _permission_refusal(self, name: str, raw_arguments: str) -> str | None:
