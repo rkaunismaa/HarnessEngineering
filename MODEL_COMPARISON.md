@@ -2,7 +2,9 @@
 
 Measured on 2026-12-05 with lesson 11's `eval`, on this repository's capstone task. The question was whether the newer and larger Qwen4 35B-A3B should replace Qwen3.8 27B as the model for this course.
 
-**Short answer:** not on this machine. Both models fixed the bug in all 10 runs. Qwen4 used about a quarter fewer prompt tokens, but took about 2.6 times as long, because it doesn't fit in the RTX 4090's memory and the 27B does. The course stays on the 27B.
+**Short answer:** with Qwen4 loaded entirely onto the RTX 4090, it's the better model on this machine. Both models fixed the bug in all 10 runs, and Qwen4 took about half as long. It wrote tokens about twice as fast: 162 a second, against the 27B's 82. Neither used clearly fewer tokens. The course stays on the 27B, because every walkthrough was recorded with it, not because Qwen4 is worse.
+
+**Load Qwen4 with GPU offload at the maximum.** LM Studio's automatic setting kept part of it in system memory, which made it six times slower and led to the opposite conclusion. See "The first attempt" below.
 
 ## Results
 
@@ -11,35 +13,44 @@ Ten runs of each model, with the same task, settings and code. Ranges are the lo
 | Per run | Qwen4 35B-A3B | Qwen3.8 27B |
 |---|---|---|
 | Passed (visible and hidden tests, tests unchanged) | **10 of 10** | **10 of 10** |
-| Requests | 7.1 (6 to 8) | 7.7 (6 to 9) |
-| Prompt tokens | **19,676** (13,402 to 27,211) | 26,154 (20,799 to 31,592) |
-| Tokens written, thinking included | **693** (528 to 937) | 1,151 (1,057 to 1,373) |
-| Model time | 35 s (26 to 45) | **13 s** (12 to 15) |
-| `read_file` calls | 3 (2 to 6) | 4 (3 to 9) |
+| Requests | 8.4 (6 to 11) | 7.7 (6 to 9) |
+| Prompt tokens | 28,894 (15,583 to 50,161) | 26,154 (20,799 to 31,592) |
+| Tokens written, thinking included | **911** (536 to 1,260) | 1,151 (1,057 to 1,373) |
+| Model time | **7 s** (4 to 10) | 13 s (12 to 15) |
+| `read_file` calls | 3.4 (1 to 7) | 4.5 (3 to 9) |
 
 Every run of both models made the complete fix: `<` became `<=` in both `monthly_totals` and `month_summary` in `ledger/report.py`. No run edited the tests.
+
+**Raw speed**, timed separately on the same 400-token answer (`Write about 300 words on rivers.`):
+
+| | Tokens a second |
+|---|---|
+| Qwen4, all on the 4090 | **162** |
+| Qwen3.8 27B, all on the 4090 | 82 |
+| Qwen4 in Ollama, all on the 4090, 16K context | 106 |
+| Qwen4 with LM Studio's automatic offload, partly in system memory | 27 |
 
 ## What this shows, and what it doesn't
 
 - **Neither model is more reliable on this task.** 10 of 10 is consistent with a true success rate anywhere from about 70% to 100%. The capstone bug is too easy to separate them. Comparing reliability needs a harder task.
-- **Qwen4 is more economical.** It read fewer files and wrote less. Its prompt tokens averaged 25% fewer, and the two ranges barely overlap.
-- **The 27B is 2.6 times faster here.** It fits entirely on the 4090, and its times were very consistent. Qwen4 is a mixture-of-experts model: it has 35B parameters but uses only about 3B per token. That makes each token cheap, but it still needs memory for all 35B. On this machine, part of it is held in system memory, which is probably what slows it down.
-- **On a machine with more GPU memory, the result could change.** Fewer tokens would then count for more.
+- **Qwen4 is about twice as fast.** It's a mixture-of-experts model: it has 35B parameters but uses only about 3B for each token, so each token is cheap to compute. The 27B uses all of its parameters for every token.
+- **Neither is clearly more economical.** Qwen4 wrote fewer tokens, but used slightly more prompt tokens, and with a much wider spread: one run used 50,161. In the first attempt below, it used a quarter *fewer* prompt tokens than the 27B. Ten runs aren't enough to tell which is typical.
+- **Speed depends on where the model sits.** Qwen4 needs about 23 GB, which is nearly all of the 4090's 24 GB. Any part that doesn't fit runs from system memory and slows everything down.
 
 ## Setup
 
 | | |
 |---|---|
-| Machine | RTX 4090 (24 GB) and RTX 2070 SUPER (8 GB), NVIDIA driver 580.196.11, 62 GB RAM |
+| Machine | RTX 4090 (24 GB) and RTX 2070 SUPER (8 GB, disabled in LM Studio), NVIDIA driver 580.196.11, 62 GB RAM |
 | Server | LM Studio 0.4.30, GGUF runtime `llama.cpp-linux-x86_64-nvidia-cuda12-avx2@2.86.0` |
 | Harness | `solutions/11-capstone` at commit `295d5b8`, Python 3.10.12, `openai` 3.41.0 |
 | Sampling | `AGENT_TEMPERATURE=0.6`, `AGENT_TOP_P=0.95` for both (Qwen's recommended values for its thinking models), confirmed in every logged request |
-| Context | 32,768 tokens for both |
+| Context | 32,768 tokens and 4 parallel slots for both |
 
-| Model | File | Where it ran |
-|---|---|---|
-| `qwen/qwen3.8-27b` | `lmstudio-community/Qwen3.8-27B-GGUF/Qwen3.8-27B-Q4_K_M.gguf` | entirely on the 4090 (20,090 MiB) |
-| `qwen/qwen4-35b-a3b` | `lmstudio-community/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-Q4_K_M.gguf` | 15.3 GB on the 4090, the rest in system memory (34.44 GiB loaded in all) |
+| Model | File | Loaded with | On the 4090 |
+|---|---|---|---|
+| `qwen/qwen3.8-27b` | `lmstudio-community/Qwen3.8-27B-GGUF/Qwen3.8-27B-Q4_K_M.gguf` | `-c 32768` | 20,090 MiB, all of it |
+| `qwen/qwen4-35b-a3b` | `lmstudio-community/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-Q4_K_M.gguf` | `-c 32768 --gpu max` | 22,984 MiB, all of it |
 
 Both files are the same 4-bit quantisation, `Q4_K_M`. The models ran one after the other, each alone on the server.
 
@@ -53,36 +64,57 @@ The bug is a date range whose last day is left out, in two functions. Only one o
 
 ## Reproducing it
 
-From the repository root, with the model loaded in LM Studio:
+From the repository root. Load one model at a time:
 
 ```
+lms load qwen/qwen4-35b-a3b -c 32768 --gpu max
 AGENT_MODEL=qwen/qwen4-35b-a3b AGENT_TEMPERATURE=0.6 AGENT_TOP_P=0.95 \
   uv run python scripts/run_solution.py solutions/11-capstone eval --n 10
 
+lms unload --all
+lms load qwen/qwen3.8-27b -c 32768
 AGENT_MODEL=qwen/qwen3.8-27b AGENT_TEMPERATURE=0.6 AGENT_TOP_P=0.95 \
   uv run python scripts/run_solution.py solutions/11-capstone eval --n 10
 ```
 
-Load each model with a 32,768-token context. Your numbers will differ from run to run. A seed wouldn't make them repeat: each run works in its own folder, and the folder's path is part of the prompt.
+Check with `nvidia-smi` that each model is entirely on the 4090. In the LM Studio app, set Qwen4's GPU Offload to the maximum in its load settings, so it's saved.
+
+Your numbers will differ from run to run. A seed wouldn't make them repeat: each run works in its own folder, and the folder's path is part of the prompt.
+
+## The first attempt
+
+The first ten Qwen4 runs used LM Studio's automatic GPU offload. LM Studio had no saved settings for this new model, and its estimate of the memory needed came to almost exactly the 4090's size. So it put only 15.3 GB on the GPU, and kept the rest in system memory:
+
+| Per run | Qwen4, partly in system memory | Qwen4, all on the 4090 |
+|---|---|---|
+| Passed | 10 of 10 | 10 of 10 |
+| Requests | 7.1 (6 to 8) | 8.4 (6 to 11) |
+| Prompt tokens | 19,676 (13,402 to 27,211) | 28,894 (15,583 to 50,161) |
+| Tokens written | 693 (528 to 937) | 911 (536 to 1,260) |
+| Model time | 35 s (26 to 45) | 7 s (4 to 10) |
+
+The first version of this document compared those runs with the 27B and concluded that Qwen4 was 2.6 times slower. That was LM Studio's setting, not the model.
+
+The two Qwen4 sets also differ in tokens, which they shouldn't: where the model sits doesn't change what it writes. Small differences in calculation between GPU and CPU may have sent the runs down different routes, or it's chance. Ten runs can't tell those apart.
 
 ## Every run
 
-The request logs are in `.agent/logs/`, which git ignores: `20261205-093717-run-NN.jsonl` for Qwen4 and `20261205-094346-run-NN.jsonl` for the 27B.
+The request logs are in `.agent/logs/`, which git ignores: `20261205-105312-run-NN.jsonl` for Qwen4 on the 4090, `20261205-094346-run-NN.jsonl` for the 27B, and `20261205-093717-run-NN.jsonl` for the first attempt.
 
-**Qwen4 35B-A3B**
+**Qwen4 35B-A3B, all on the 4090**
 
 | Run | Result | Requests | Prompt tokens | Tokens written | Seconds |
 |---|---|---|---|---|---|
-| 0 | pass | 8 | 21,533 | 937 | 44 |
-| 1 | pass | 7 | 19,709 | 668 | 33 |
-| 2 | pass | 7 | 21,447 | 794 | 40 |
-| 3 | pass | 6 | 14,398 | 657 | 32 |
-| 4 | pass | 7 | 19,500 | 580 | 30 |
-| 5 | pass | 6 | 13,402 | 528 | 26 |
-| 6 | pass | 8 | 27,211 | 886 | 45 |
-| 7 | pass | 7 | 19,678 | 627 | 34 |
-| 8 | pass | 7 | 18,389 | 606 | 31 |
-| 9 | pass | 8 | 21,495 | 650 | 33 |
+| 0 | pass | 9 | 28,369 | 999 | 8 |
+| 1 | pass | 7 | 19,236 | 651 | 5 |
+| 2 | pass | 11 | 50,161 | 1,260 | 10 |
+| 3 | pass | 6 | 15,583 | 536 | 4 |
+| 4 | pass | 9 | 33,619 | 1,218 | 9 |
+| 5 | pass | 9 | 29,476 | 888 | 7 |
+| 6 | pass | 8 | 29,499 | 970 | 7 |
+| 7 | pass | 9 | 30,524 | 966 | 8 |
+| 8 | pass | 9 | 30,598 | 896 | 7 |
+| 9 | pass | 7 | 21,879 | 722 | 6 |
 
 **Qwen3.8 27B**
 
@@ -99,8 +131,23 @@ The request logs are in `.agent/logs/`, which git ignores: `20261205-093717-run-
 | 8 | pass | 7 | 24,120 | 1,084 | 12 |
 | 9 | pass | 8 | 31,592 | 1,373 | 15 |
 
+**Qwen4 35B-A3B, first attempt, partly in system memory**
+
+| Run | Result | Requests | Prompt tokens | Tokens written | Seconds |
+|---|---|---|---|---|---|
+| 0 | pass | 8 | 21,533 | 937 | 44 |
+| 1 | pass | 7 | 19,709 | 668 | 33 |
+| 2 | pass | 7 | 21,447 | 794 | 40 |
+| 3 | pass | 6 | 14,398 | 657 | 32 |
+| 4 | pass | 7 | 19,500 | 580 | 30 |
+| 5 | pass | 6 | 13,402 | 528 | 26 |
+| 6 | pass | 8 | 27,211 | 886 | 45 |
+| 7 | pass | 7 | 19,678 | 627 | 34 |
+| 8 | pass | 7 | 18,389 | 606 | 31 |
+| 9 | pass | 8 | 21,495 | 650 | 33 |
+
 Seconds here are the sum of the model requests' times, from the logs. The `eval` table's own `secs` column also counts the time spent running tools, so it's a second or two higher.
 
 ## Earlier on the same day
 
-A three-run eval of each model, before these, used the servers' default sampling settings. Both passed 3 of 3, with averages close to the ones above: the 27B 7.3 requests and 13 s, and Qwen4 6.7 requests and 37 s.
+A three-run eval of each model, before these, used the servers' default sampling settings, with Qwen4 partly in system memory. Both passed 3 of 3: the 27B averaged 7.3 requests and 13 s, and Qwen4 6.7 requests and 37 s.
