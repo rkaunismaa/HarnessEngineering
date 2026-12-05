@@ -25,6 +25,8 @@ So this page has **two histories**: the main agent's and the helper's. Each is s
 
 Everything below comes from one real session on 2026-12-04, against `qwen/qwen3.8-27b` in LM Studio, with the rendered prompts and raw output captured with `lms log stream`. A small script typed the line and answered `y` to the two questions about commands.
 
+**A note on trimming.** This session was recorded when lesson 8's code trimmed old tool results before every request. Since then, it trims only when the history is near the limit (see the [lesson 8 walkthrough](../08-context/walkthrough.md)). So the `[old tool result removed: ...]` notes in these histories wouldn't appear in a run today, with the full 32K window. That includes the trimming behind the "line 25" mistake in step 14.
+
 This page builds on the walkthroughs for lessons [1](../01-the-loop/walkthrough.md) to [9](../09-plans-and-checking-work/walkthrough.md). The unchanged parts are summarised with links back.
 
 ## Running it yourself
@@ -4129,7 +4131,7 @@ Done.
 - **Verified:** all 18 functions across the three modules now satisfy `f(a, b) == a + b * i` for their respective i.
 ```
 
-**"Line 25" is wrong.** The bug is on line 17, and the helper said so. But look at the history this request was sent with: the helper's answer and the file's text have both been replaced by `[old tool result removed: ...]`. That's lesson 8's trimming. The model no longer had the line number, and made one up.
+**"Line 25" is wrong.** The bug is on line 17, and the helper said so. But look at the history this request was sent with: the helper's answer and the file's text have both been replaced by `[old tool result removed: ...]`. That's lesson 8's trimming, as it worked when this was recorded (see the note at the top). The model no longer had the line number, and made one up. Any summary or trimmed result can lose a detail like this.
 
 ### 14d. What comes back
 

@@ -186,8 +186,17 @@ def test_agent_without_context_never_compacts(tmp_path):
     assert len(client.requests) == 1
 
 
-def test_agent_trims_old_tool_results_permanently(tmp_path):
+def test_trimming_waits_until_the_history_is_near_the_limit(tmp_path):
     agent, client = make_agent(tmp_path, [reply(content="ok")], ContextManager(10**6))
+    agent.messages = convo(5)
+    agent.run("next")
+    assert not any("old tool result removed" in str(m.get("content"))
+                   for m in client.requests[0]["messages"])  # plenty of room: nothing trimmed
+
+
+def test_agent_trims_old_tool_results_permanently(tmp_path):
+    # over 80% of a 1,500-token window, and trimming alone brings it back under: no summary
+    agent, client = make_agent(tmp_path, [reply(content="ok")], ContextManager(1500))
     agent.messages = convo(5)
     agent.run("next")
     sent = client.requests[0]["messages"]

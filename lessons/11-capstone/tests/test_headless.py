@@ -140,3 +140,19 @@ def test_cli_run_works_on_a_copy(tmp_path, monkeypatch, capsys):
     assert not (copy / "__pycache__").exists()
     out = capsys.readouterr()
     assert (out.out + out.err).count(str(copy)) >= 2  # printed at the start and the end
+
+
+@pytest.mark.parametrize("verified, code", [(True, 0), (None, 0), (False, 1)])
+def test_cli_run_exit_code_says_whether_the_check_passed(tmp_path, monkeypatch, capsys,
+                                                         verified, code):
+    import tempfile
+
+    import agent.__main__ as cli
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    (tmp_path / "proj").mkdir()
+    monkeypatch.setattr(cli, "run_task", lambda *a, **kw:
+                        RunReport("done", "All fixed.", 3, 1, 1, 0.0, None, verified))
+    assert cli.main(["run", "fix", "--root", str(tmp_path / "proj"),
+                     "--unsafe-no-sandbox"]) == code
+    if verified is False:
+        assert "check still fails" in capsys.readouterr().err

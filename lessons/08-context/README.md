@@ -65,7 +65,7 @@ New: `agent/context.py`. Changed: `agent/loop.py`, `agent/events.py`, `agent/cli
 
 **`Agent(..., context: ContextManager | None = None)`**:
 - With `context=None` nothing changes.
-- Before each request: replace `self.messages` with the trimmed list, then compact if `needs_compaction`, calling `events.on_compact`.
+- Before each request, if `needs_compaction` says the history is over the limit: replace `self.messages` with the trimmed list, and if `needs_compaction` still says so, compact, calling `events.on_compact`. Under the limit, change nothing: trimming files the model has just read, while there's still room, only makes it read them again.
 - The summary request goes through the same client and is written to the same request log with agent name `compact`, so `python -m agent log` shows it.
 - An `APIError` (not a connection error) for which `is_context_overflow` is true: shorten the tool results with `cut_tool_results`, compact, fire `on_compact`, retry once. A second failure (or any other error) returns `stop_reason == "error"` as before.
 

@@ -28,6 +28,8 @@ It's also told to write a to-do list. In a trial run without those words, on a l
 
 Everything below comes from one real session on 2026-12-04, against `qwen/qwen3.8-27b` in LM Studio, with the rendered prompts and raw output captured with `lms log stream`. A small script typed the line and answered `y` to each question about a command. The session was recorded just before three fixes to how `--verify` behaves (see "What to watch out for with `--verify`"). The code shown here includes them, and they don't change anything in this session.
 
+**A note on trimming.** This session was recorded when lesson 8's code trimmed old tool results before every request. Since then, it trims only when the history is near the limit (see the [lesson 8 walkthrough](../08-context/walkthrough.md)). So the `[old tool result removed: ...]` notes in these histories wouldn't appear in a run today, with the full 32K window.
+
 This page builds on the walkthroughs for lessons [1](../01-the-loop/walkthrough.md) to [8](../08-context/walkthrough.md). The unchanged parts are summarised with links back.
 
 ## Running it yourself
@@ -5850,7 +5852,7 @@ The first version of this code got three of these wrong, and they're easy mistak
 | Gap in this version | What goes wrong | Fixed in |
 |---|---|---|
 | The plan is only in the history | after a compaction (lesson 8), it survives only if the summary mentions it | not in this course |
-| Searching a big project fills the context | each result stays until it's trimmed | lesson 10 |
+| Searching a big project fills the context | each result stays until there's no room | lesson 10 |
 | No way to run many tasks and compare the results | you can't tell whether a change to the harness helped | lesson 11 |
 
 ## Words used above

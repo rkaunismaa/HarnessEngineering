@@ -9,7 +9,7 @@ To run this solution without touching your own `agent/` folder, run commands fro
 | File | Lesson 7 | Lesson 8 | Status |
 |---|---|---|---|
 | `agent/context.py` | | 162 lines | **new**: estimating tokens, trimming old results, summarising the history, and the `ContextManager` that decides when |
-| `agent/loop.py` | 200 lines | 247 lines | **changed**: prepares the history before each request; compacts and retries once if the server says it's too long |
+| `agent/loop.py` | 200 lines | 251 lines | **changed**: makes room before a request when the history is near the limit; compacts and retries once if the server says it's too long |
 | `agent/events.py` | 18 lines | 21 lines | **changed**: an `on_compact` event |
 | `agent/cli.py` | 105 lines | 110 lines | **changed**: shows a line when the history is compacted |
 | `agent/__main__.py` | 144 lines | 146 lines | **changed**: every agent gets a `ContextManager` for the configured window |
@@ -24,7 +24,7 @@ One real run, reading four 300-line files one after another, went `1142 -> 6364 
 ## What this lesson is meant to show you
 
 1. **The context window is a budget, and tool results are most of the spending.** A file the model read ten steps ago is rarely needed word for word, and the model can read it again if it is.
-2. **Two layers: stay under the limit, and recover if you hit it.** Before each request, drop what the model no longer needs. If the server still says it's too long, shrink the history once and try again.
+2. **Two layers: stay under the limit, and recover if you hit it.** When the history gets near the limit, drop what the model no longer needs. If the server still says it's too long, shrink the history once and try again.
 3. **The history's structure must survive.** A `tool` result must never lose the assistant message whose call it answers. Cutting has to land on a `user` or `assistant` message.
 4. **Summarising loses detail.** A summary keeps goals, decisions and files, but not exact text. After a compaction the model sometimes has to re-read a file. That's the cost of continuing at all.
 5. **Count with the server's numbers.** `usage.prompt_tokens` is exact. A local estimate (characters ÷ 4) is only for text the server hasn't counted yet.
@@ -52,7 +52,8 @@ for i, msg in enumerate(messages):
 - **Results after the last assistant message always stay**, however many there are. The model hasn't seen them yet.
 - **The message stays; only its text is replaced.** So the `tool_call_id` pairing is intact, and the note tells the model something was there, and how big it was, so it knows it can read the file again.
 - **It returns a new list** and never changes the messages it was given. The loop decides whether to keep the result.
-- **No model request needed.** It's run before every request, so it has to be free.
+- **No model request needed**, so it's the first remedy, tried before a summary.
+- **Only when there's a need.** Under the limit, nothing is trimmed. A file the model just read is probably what it's working on, and removing it while there's room would only make it read the file again.
 
 **`cut_tool_results(messages, window)`** shortens every tool result so that all of them fit in half the window together, even at one token per character. It's used only after the server has refused a request. The results that caused it are usually the newest ones, which a summary never covers.
 
@@ -104,7 +105,7 @@ except openai.APIError as exc:  # a BadRequestError, or a plain APIError when st
     return self._ask_once()
 ```
 
-- **`_prepare_context`** trims old tool results, then compacts if `needs_compaction` says so.
+- **`_prepare_context`** does nothing while the history is under the limit. Over it, it trims old tool results first, and compacts only if `needs_compaction` still says so.
 - **Trimming is permanent.** The trimmed list is stored back in `self.messages`, so the dropped text never costs tokens again. The full text is still in the request log.
 - **If the server rejects the request anyway**, as context overflow, the loop shortens the tool results, compacts, and tries **once** more. With streaming on, LM Studio reports the overflow inside a `200` reply, so the error isn't a `BadRequestError`. If that fails too, the error goes up to `run` as before and ends the turn with `stop_reason="error"`. Retrying forever would just repeat the failure.
 - **A `400` for any other reason** isn't treated as overflow. It's raised again unchanged.
@@ -133,7 +134,7 @@ Context compacted: about 27410 -> 3105 tokens.
 | Summaries lose detail, and summaries of summaries drift | after a compaction or two, the model may misremember what a file said | not in this course; the model can re-read |
 | A whole single result can still be huge | one 20,000-character result plus a big history can overflow before trimming applies | partly lesson 2's cap; partly by design |
 | No way to say what a summary must keep | Claude Code's `/compact <focus>` has no equivalent | not in this course |
-| Searching through many files fills the context fast | each search result stays until it's old enough to trim | lesson 10 (subagents) |
+| Searching through many files fills the context fast | each search result stays until there's no room | lesson 10 (subagents) |
 
 ## Seeing it work
 

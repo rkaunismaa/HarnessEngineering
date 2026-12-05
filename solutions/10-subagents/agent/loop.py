@@ -132,7 +132,11 @@ class Agent:
             return self._ask_once()
 
     def _prepare_context(self) -> None:
+        """Only when the history is near the limit: trim old tool results first, which costs
+        nothing, and compact only if that wasn't enough."""
         ctx = self.context
+        if not ctx.needs_compaction(self.messages):
+            return
         before = estimate_tokens(self.messages)
         trimmed = trim_old_tool_results(self.messages, ctx.keep_recent)
         if trimmed != self.messages:  # permanent: the model never sees the dropped text again

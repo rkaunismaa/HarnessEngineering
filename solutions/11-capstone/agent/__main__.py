@@ -166,6 +166,9 @@ def _run(args) -> int:
           f"completion_tokens={report.completion_tokens} seconds={report.duration_s:.0f} "
           f"verified={report.verified} log={report.log_path}", file=sys.stderr)
     print(f"The result is in {copy} (compare: diff -r {root} {copy})", file=sys.stderr)
+    if report.verified is False:
+        print("The automatic check still fails.", file=sys.stderr)
+        return 1
     return 0 if report.stop_reason == "done" else 1
 
 

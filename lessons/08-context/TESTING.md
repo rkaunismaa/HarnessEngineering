@@ -1,6 +1,6 @@
 # How the lesson 8 tests work
 
-Against the reference solution: 25 passed, 1 skipped (the live test). The live test passes too with `--live` (0.6 s against LM Studio).
+Against the reference solution: 26 passed, 1 skipped (the live test). The live test passes too with `--live` (0.6 s against LM Studio).
 
 ```
 uv run pytest lessons/08-context
@@ -30,7 +30,7 @@ The test helpers come from:
 
 | Test file | Tests |
 |---|---|
-| `lessons/08-context/tests/test_context.py` | 26 tests: `test_agent_compacts_when_over_threshold`, `test_agent_trims_old_tool_results_permanently`, `test_agent_without_context_never_compacts`, `test_compact_keeps_tool_pairs`, `test_compact_merges_into_user_message`, `test_compact_shape`, `test_compact_with_nothing_to_summarize_makes_no_call`, `test_compact_without_system_message`, `test_console_events_print_compaction`, `test_context_overflow_retry`, `test_context_overflow_twice_errors`, `test_error_text_does_not_repeat_the_body`, `test_estimate_tokens`, `test_live_overflow_message`, `test_needs_compaction_uses_usage_then_estimate`, `test_new_results_are_counted_when_old_ones_are_trimmed`, `test_other_bad_requests_are_not_retried`, `test_overflow_cuts_large_results_that_are_too_recent_to_summarize`, `test_overflow_is_detected_in_the_body_not_just_str`, `test_overflow_while_streaming_is_retried`, `test_overflow_without_context_manager_is_an_error`, `test_split_never_on_tool_message`, `test_streamed_error_text_does_not_repeat_the_message`, `test_streaming_usage_feeds_the_manager`, `test_trim_keeps_recent_and_small`, `test_trim_keeps_results_the_model_has_not_seen` |
+| `lessons/08-context/tests/test_context.py` | 27 tests: `test_agent_compacts_when_over_threshold`, `test_agent_trims_old_tool_results_permanently`, `test_agent_without_context_never_compacts`, `test_compact_keeps_tool_pairs`, `test_compact_merges_into_user_message`, `test_compact_shape`, `test_compact_with_nothing_to_summarize_makes_no_call`, `test_compact_without_system_message`, `test_console_events_print_compaction`, `test_context_overflow_retry`, `test_context_overflow_twice_errors`, `test_error_text_does_not_repeat_the_body`, `test_estimate_tokens`, `test_live_overflow_message`, `test_needs_compaction_uses_usage_then_estimate`, `test_new_results_are_counted_when_old_ones_are_trimmed`, `test_other_bad_requests_are_not_retried`, `test_overflow_cuts_large_results_that_are_too_recent_to_summarize`, `test_overflow_is_detected_in_the_body_not_just_str`, `test_overflow_while_streaming_is_retried`, `test_overflow_without_context_manager_is_an_error`, `test_split_never_on_tool_message`, `test_streamed_error_text_does_not_repeat_the_message`, `test_streaming_usage_feeds_the_manager`, `test_trim_keeps_recent_and_small`, `test_trim_keeps_results_the_model_has_not_seen`, `test_trimming_waits_until_the_history_is_near_the_limit` |
 
 </details>
 
@@ -38,7 +38,7 @@ The test helpers come from:
 
 The model can only read so much at once: 32,768 tokens with this course's LM Studio setup. Every request sends the whole history (lesson 1), so a long session eventually doesn't fit. Lesson 8 shrinks the history in two ways:
 
-1. **Trimming.** Old, large tool results are replaced with a one-line note, such as `[old tool result removed: 1000 characters]`. This is cheap, needs no model, and is done before every request.
+1. **Trimming.** Old, large tool results are replaced with a one-line note, such as `[old tool result removed: 1000 characters]`. This is cheap and needs no model, so it's the first thing tried when the history gets near the limit. Under the limit, nothing is trimmed.
 2. **Compacting.** When the history is near the limit, the older part is sent to the model with a request to summarize it. The summary then replaces that part.
 
 The tests never fill a real 32K window. Instead they:
@@ -173,7 +173,8 @@ The other agent tests:
 
 - **`test_console_events_print_compaction`**: the terminal prints both numbers.
 - **`test_agent_without_context_never_compacts`**: with no manager, a reported 99,999 tokens changes nothing, so earlier lessons keep working.
-- **`test_agent_trims_old_tool_results_permanently`**: trimming is stored back into `agent.messages`, not only applied to what's sent. Otherwise the history would never actually shrink.
+- **`test_trimming_waits_until_the_history_is_near_the_limit`**: with a huge window, nothing is trimmed, however old the results are.
+- **`test_agent_trims_old_tool_results_permanently`**: over the limit, trimming is stored back into `agent.messages`, not only applied to what's sent. Otherwise the history would never actually shrink.
 - **`test_streaming_usage_feeds_the_manager`**: the same flow with `stream=True`. The summary request isn't streamed, and the final streamed token count (300) reaches the manager.
 
 ## When the server says "too long"
