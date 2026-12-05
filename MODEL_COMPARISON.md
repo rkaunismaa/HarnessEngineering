@@ -2,7 +2,7 @@
 
 Measured on 2026-12-05 with lesson 11's `eval`, on this repository's capstone task. The question was whether the newer and larger Qwen4 35B-A3B should replace Qwen3.8 27B as the model for this course.
 
-**Short answer:** with Qwen4 loaded entirely onto the RTX 4090, it's the better model on this machine. Both models fixed the bug in all 10 runs, and Qwen4 took about half as long. It wrote tokens about twice as fast: 162 a second, against the 27B's 82. Neither used clearly fewer tokens. The course stays on the 27B, because every walkthrough was recorded with it, not because Qwen4 is worse.
+**Short answer:** with Qwen4 loaded entirely onto the RTX 4090, it's the better model on this machine. Both models fixed the bug in all 10 runs, and Qwen4 took about half as long. A second set of ten Qwen4 runs, loaded from the LM Studio app with its settings saved, gave the same result. It wrote tokens about twice as fast: 162 a second, against the 27B's 82. Neither used clearly fewer tokens. The course stays on the 27B, because every walkthrough was recorded with it, not because Qwen4 is worse.
 
 **Load Qwen4 with GPU offload at the maximum.** LM Studio's automatic setting kept part of it in system memory, which made it six times slower and led to the opposite conclusion. See "The first attempt" below.
 
@@ -81,6 +81,22 @@ Check with `nvidia-smi` that each model is entirely on the 4090. In the LM Studi
 
 Your numbers will differ from run to run. A seed wouldn't make them repeat: each run works in its own folder, and the folder's path is part of the prompt.
 
+## A second set, loaded from the app
+
+Qwen4 was then loaded from the LM Studio app, with GPU Offload at the maximum, a 32,768-token context, and **one** slot instead of four. LM Studio saved these as Qwen4's settings, so later loads use them too. It used 22,774 MiB on the 4090. The sampling settings were the same as before.
+
+| Per run | Qwen4, 1 slot | Qwen4, 4 slots (the main results) | Qwen3.8 27B |
+|---|---|---|---|
+| Passed | **10 of 10** | 10 of 10 | 10 of 10 |
+| Requests | 8.1 (7 to 10) | 8.4 (6 to 11) | 7.7 (6 to 9) |
+| Prompt tokens | 26,523 (17,365 to 43,459) | 28,894 (15,583 to 50,161) | 26,154 (20,799 to 31,592) |
+| Tokens written | 920 (634 to 1,477) | 911 (536 to 1,260) | 1,151 (1,057 to 1,373) |
+| Model time | **7.2 s** (5 to 11) | 7.2 s (4 to 10) | 13.0 s (12 to 15) |
+
+The two Qwen4 sets agree. The agent sends one request at a time, so the extra slots made no difference to speed. The prompt tokens are now about the same as the 27B's, which supports the conclusion that neither model is clearly more economical. The first attempt's lower count looks like the odd one out.
+
+**Loading Qwen4 from the app:** the first attempt from the app, with GPU Offload at the maximum and the app's other settings left as they were, failed. It tried to reserve 6,405 MiB for the conversation cache, and with the whole model on the GPU there wasn't room. The log doesn't record the settings it used, but the load worked once the slots were set to one. `lms load qwen/qwen4-35b-a3b -c 32768 --gpu max`, with four slots sharing one cache, fits too.
+
 ## The first attempt
 
 The first ten Qwen4 runs used LM Studio's automatic GPU offload. LM Studio had no saved settings for this new model, and its estimate of the memory needed came to almost exactly the 4090's size. So it put only 15.3 GB on the GPU, and kept the rest in system memory:
@@ -122,7 +138,7 @@ That leaves under 1,000 MiB spare. The estimate was accurate: fully loaded, Qwen
 
 ## Every run
 
-The request logs are in `.agent/logs/`, which git ignores: `20261205-105312-run-NN.jsonl` for Qwen4 on the 4090, `20261205-094346-run-NN.jsonl` for the 27B, and `20261205-093717-run-NN.jsonl` for the first attempt.
+The request logs are in `.agent/logs/`, which git ignores: `20261205-105312-run-NN.jsonl` for Qwen4 on the 4090, `20261205-111110-run-NN.jsonl` for the second set, `20261205-094346-run-NN.jsonl` for the 27B, and `20261205-093717-run-NN.jsonl` for the first attempt.
 
 **Qwen4 35B-A3B, all on the 4090**
 
@@ -138,6 +154,21 @@ The request logs are in `.agent/logs/`, which git ignores: `20261205-105312-run-
 | 7 | pass | 9 | 30,524 | 966 | 8 |
 | 8 | pass | 9 | 30,598 | 896 | 7 |
 | 9 | pass | 7 | 21,879 | 722 | 6 |
+
+**Qwen4 35B-A3B, second set: all on the 4090, one slot**
+
+| Run | Result | Requests | Prompt tokens | Tokens written | Seconds |
+|---|---|---|---|---|---|
+| 0 | pass | 7 | 19,593 | 771 | 6 |
+| 1 | pass | 9 | 32,076 | 950 | 8 |
+| 2 | pass | 9 | 32,531 | 973 | 8 |
+| 3 | pass | 8 | 24,180 | 923 | 7 |
+| 4 | pass | 7 | 19,787 | 659 | 5 |
+| 5 | pass | 10 | 43,459 | 1,477 | 11 |
+| 6 | pass | 7 | 17,365 | 634 | 5 |
+| 7 | pass | 8 | 28,461 | 1,312 | 10 |
+| 8 | pass | 7 | 20,846 | 718 | 6 |
+| 9 | pass | 9 | 26,927 | 783 | 6 |
 
 **Qwen3.8 27B**
 
