@@ -27,7 +27,8 @@ Every run of both models made the complete fix: `<` became `<=` in both `monthly
 |---|---|
 | Qwen4, all on the 4090 | **162** |
 | Qwen3.8 27B, all on the 4090 | 82 |
-| Qwen4 in Ollama, all on the 4090, 16K context | 106 |
+| Qwen4 in Ollama, 16K context, all on the 4090 | 106 |
+| Qwen4 in Ollama, 32K context, 39% CPU / 61% GPU | 105 |
 | Qwen4 with LM Studio's automatic offload, partly in system memory | 27 |
 
 ## What this shows, and what it doesn't
@@ -96,6 +97,23 @@ Qwen4 was then loaded from the LM Studio app, with GPU Offload at the maximum, a
 The two Qwen4 sets agree. The agent sends one request at a time, so the extra slots made no difference to speed. The prompt tokens are now about the same as the 27B's, which supports the conclusion that neither model is clearly more economical. The first attempt's lower count looks like the odd one out.
 
 **Loading Qwen4 from the app:** the first attempt from the app, with GPU Offload at the maximum and the app's other settings left as they were, failed. It tried to reserve 6,405 MiB for the conversation cache, and with the whole model on the GPU there wasn't room. The log doesn't record the settings it used, but the load worked once the slots were set to one. `lms load qwen/qwen4-35b-a3b -c 32768 --gpu max`, with four slots sharing one cache, fits too.
+
+## Qwen4 in Ollama
+
+The same file, `qwen4:latest` (`Q4_K_M`), also runs in Ollama 0.40.21. This machine's Ollama loads models with a 16,384-token context by default (`OLLAMA_CONTEXT_LENGTH=16384`), so it was also tried at 32,768, set with `"options": {"num_ctx": 32768}` on Ollama's own API:
+
+| | Ollama at 16,384 | Ollama at 32,768 |
+|---|---|---|
+| Size, from `ollama ps` | 22 GB | 36 GB |
+| Where it runs, from `ollama ps` | 100% GPU | 39% CPU / 61% GPU |
+| On the 4090 | 23,044 MiB | 23,526 MiB |
+| Speed, request to reply | 106 tokens/s | 105 tokens/s |
+
+- **Ollama's estimate of the memory it needs jumped from 22 GB to 36 GB** when the context doubled. That's far more than the extra cache should take: LM Studio fits the same file on the 4090 at 32,768, with room to spare. So Ollama filled the 4090 and placed the rest on the CPU. Why its estimate grows that much wasn't established. It may reserve memory for the vision add-on or for working space.
+- **Yet it was no slower.** If 39% of the model were really computed on the CPU, a large drop would be expected, as LM Studio's automatic setting showed (27 tokens a second). So "39% CPU" may overstate what actually runs there. That wasn't confirmed either.
+- **LM Studio was faster** at the same 32,768 context, with everything on the 4090: 155 to 163 tokens a second.
+
+The agent wasn't run against Ollama, so there are no eval results for it. The agent's requests don't set a context size, so to give it 32,768 tokens with Ollama, set `OLLAMA_CONTEXT_LENGTH=32768` in the Ollama service's environment.
 
 ## The first attempt
 
