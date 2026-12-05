@@ -10,7 +10,7 @@ To run this solution without touching your own `agent/` folder, use `uv run pyth
 |---|---|---|---|
 | `agent/headless.py` | | 76 lines | **new**: run one task with nobody at the keyboard, and report what happened |
 | `agent/eval.py` | | 70 lines | **new**: run a task many times on fresh copies of a project, check each, and count |
-| `agent/__main__.py` | 171 lines | 279 lines | **changed**: the `run` and `eval` commands |
+| `agent/__main__.py` | 171 lines | 282 lines | **changed**: the `run` and `eval` commands |
 | everything else | | | unchanged |
 
 **Nothing inside the agent changed.** The loop, the tools, the policy, the sandbox and the context manager are lesson 10's. The capstone is about *driving* the agent and *measuring* it.
@@ -98,7 +98,7 @@ return EvalReport(runs)
 - **It copies `DIR` to a new temporary folder first** (leaving out `.git`, `__pycache__` and `.pytest_cache`), and works there. With every call allowed, the agent can't damage your project, and you can see what it changed with the `diff -r` command it prints.
 - **The verify step is on by default** (`--verify` defaults to `pytest -q`), since nobody is there to check the result.
 - **Without a sandbox it refuses**, deletes the copy, and explains. `--unsafe-no-sandbox` overrides that, with a warning.
-- **The answer goes to stdout, and a one-line summary to stderr:** stop reason, turns, tokens, seconds, `verified` and the log's path. The exit status is 0 only for `done`.
+- **The answer goes to stdout, and a one-line summary to stderr:** stop reason, turns, tokens, seconds, `verified` and the log's path. The exit status is 0 only for `done`, and 1 if the check still fails at the end (`The automatic check still fails.`), so a script can tell.
 
 **`python -m agent eval`** runs the capstone by default: `--project capstone/buggy_project`, `--checker capstone/eval/check.py`, `--n 10`, and the default task and verify command.
 
@@ -139,3 +139,5 @@ uv run python scripts/run_solution.py solutions/11-capstone eval --n 3
 ```
 
 The first runs the task once and prints where the result is. The second runs it three times and prints the table. Then open a failed run's log with `uv run python scripts/run_solution.py solutions/11-capstone log PATH`, and read it with the questions in the lesson's README ("Reading a failed run"). [TESTING.md](../../lessons/11-capstone/TESTING.md) has a request-by-request table of a real capstone run.
+
+[walkthrough.md](walkthrough.md) follows one headless `run` through this folder's code, step by step, then an `eval` of three runs. It shows every request of the run, the complete history after each one, what the checker does, and how much the cost of the same fix varies from run to run.
