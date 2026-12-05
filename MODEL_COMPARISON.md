@@ -2,7 +2,7 @@
 
 Measured on 2026-12-05 with lesson 11's `eval`, on this repository's capstone task. The question was whether the newer and larger Qwen4 35B-A3B should replace Qwen3.8 27B as the model for this course.
 
-**Short answer:** with Qwen4 loaded entirely onto the RTX 4090, it's the better model on this machine. Both models fixed the bug in all 10 runs, and Qwen4 took about half as long. Two more sets of ten Qwen4 runs, loaded from the LM Studio app with its settings saved, gave the same result: 30 of 30 passed, at 7 to 8 seconds a run. It wrote tokens about twice as fast: 162 a second, against the 27B's 82. Neither used clearly fewer tokens. Splitting Qwen4 across the 4090 and the RTX 2070 SUPER also passed 10 of 10, but was about 30% slower than the 4090 alone. The course stays on the 27B, because every walkthrough was recorded with it, not because Qwen4 is worse.
+**Short answer:** with Qwen4 loaded entirely onto the RTX 4090, it's the better model on this machine. Both models fixed the bug in all 10 runs, and Qwen4 took about half as long. Two more sets of ten Qwen4 runs, loaded from the LM Studio app with its settings saved, gave the same result: 30 of 30 passed, at 7 to 8 seconds a run. It wrote tokens about twice as fast: 162 a second, against the 27B's 82. Neither used clearly fewer tokens. Splitting Qwen4 across the 4090 and the RTX 2070 SUPER also passed 10 of 10, but was about 30% slower than the 4090 alone. What the split does buy is room: it held a 262,144-token context, against about 60,000 on the 4090 alone. The course stays on the 27B, because every walkthrough was recorded with it, not because Qwen4 is worse.
 
 **Load Qwen4 with GPU offload at the maximum.** LM Studio's automatic setting kept part of it in system memory, which made it six times slower and led to the opposite conclusion. See "The first attempt" below.
 
@@ -115,9 +115,45 @@ The RTX 2070 SUPER is normally disabled in LM Studio for this course. For this t
 - **The split costs speed and buys nothing here.** Each token passes through every layer in turn, and the layers on the 2070 run at its speed. Its memory bandwidth is less than half the 4090's, so the whole model slows down. Measured over the eval, it wrote 96 tokens per second of model time, against 129 to 130 on the 4090 alone.
 - **It's still much faster than spilling into system memory** (27 tokens a second).
 - **The model behaved the same.** Pass rate, requests and token use match the 4090-alone sets. Only the speed differs.
-- **A split is worth it only for room**, such as a context too long for the 4090 alone. Then the 2070's extra 8 GB is faster than system memory.
+- **A split is worth it only for room**, such as a context too long for the 4090 alone. Then the 2070's extra 8 GB is faster than system memory. See the next section.
 
 A first split set was run by mistake without the temperature and top_p settings, so it used LM Studio's defaults. It also passed 10 of 10, in 8.8 s a run on average, but it isn't comparable and is left out of the table. Its logs are `.agent/logs/20261205-134803-run-NN.jsonl`.
+
+## The largest context
+
+Qwen4's conversation cache is small for its size: each extra 32,768 tokens of context adds only about 1.1 GiB. LM Studio's estimates (`lms load qwen/qwen4-35b-a3b --estimate-only -c N --parallel 1 --gpu max`, which loads nothing) were:
+
+| Context | Estimated GPU memory |
+|---|---|
+| 32,768 | 23.05 GiB |
+| 65,536 | 24.12 GiB |
+| 131,072 | 26.28 GiB |
+| 196,608 | 28.43 GiB |
+| 262,144 | 30.58 GiB |
+| 524,288 | 39.18 GiB |
+
+The estimate at 32,768 matches the memory actually used. LM Studio says "may be loaded" for every size, even 524,288, because it's allowed to spill into system memory. That message doesn't mean the model fits on the GPUs.
+
+**On the 4090 alone** (24 GiB), the limit is therefore about 60,000 tokens: 65,536 already needs a little more than the card has.
+
+**Split across the 4090 and the 2070**, Qwen4 was loaded with one slot and GPU offload at the maximum at two sizes:
+
+| Context | 2070 used (of 8,192 MiB) | 4090 used (of 24,564 MiB) | Load time | Answers |
+|---|---|---|---|---|
+| 32,768 | 5,042 MiB | 18,705 MiB | 49 s (first load) | yes |
+| 196,608 | 6,355 MiB | 22,243 MiB | 7 s | yes |
+| **262,144** | **6,848 MiB** | **23,695 MiB** | 7 s | yes |
+
+All of it stayed on the GPUs each time. The 2070's figures include about 350 MiB for the desktop.
+
+**A full prompt works.** At 262,144, a single prompt of **203,335 tokens** (9,000 lines of filler with one code word halfway through) was read in **88 seconds**, about 2,300 tokens a second, and the model answered with the right code word. GPU memory barely moved during the request, because llama.cpp reserves the whole cache at load time: if a size loads, it should run.
+
+**262,144 is the practical maximum for this setup.** It leaves about 0.9 GB free on the 4090 and 1.3 GB on the 2070, and the next 32,768 tokens would need about 1.1 GiB more.
+
+Two things to keep in mind:
+
+- **Set the harness to match.** With a bigger window, set `AGENT_CONTEXT_WINDOW` to the same number, otherwise lesson 8's trimming still works to 32,768.
+- **A full window is slow to read.** An agent request near 200,000 tokens waits about 90 seconds before the first token, against well under a second at the sizes this course uses.
 
 ## Qwen4 in Ollama
 
