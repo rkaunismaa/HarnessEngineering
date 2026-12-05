@@ -155,6 +155,18 @@ Two things to keep in mind:
 - **Set the harness to match.** With a bigger window, set `AGENT_CONTEXT_WINDOW` to the same number, otherwise lesson 8's trimming still works to 32,768.
 - **A full window is slow to read.** An agent request near 200,000 tokens waits about 90 seconds before the first token, against well under a second at the sizes this course uses.
 
+**The eval at 262,144.** Ten runs with Qwen4 split across both cards, loaded at 262,144, with `AGENT_CONTEXT_WINDOW=262144` and the same sampling settings as the other sets:
+
+| Per run | Split, 262,144 window | Split, 32,768 window | 4090 alone, 32,768 window (1 slot, set 2) |
+|---|---|---|---|
+| Passed | **10 of 10** | 10 of 10 | 10 of 10 |
+| Requests | 8.3 (6 to 12) | 7.9 (6 to 10) | 7.7 (6 to 11) |
+| Prompt tokens | 28,941 (15,481 to 53,645) | 25,724 (13,608 to 42,690) | 25,614 (14,316 to 46,546) |
+| Tokens written | 945 (621 to 1,513) | 1,063 (580 to 1,886) | 1,010 (556 to 1,900) |
+| Model time | 10.1 s (7 to 15) | 11.1 s (6 to 19) | **7.8 s** (5 to 14) |
+
+**The bigger window made no difference to this task.** The largest single request in any run was 6,266 tokens, less than a fifth of 32,768, so nothing was trimmed with either window. The differences in time and tokens are within the normal run-to-run spread, and the larger reserved cache didn't slow down short requests. A bigger window would only matter for a task whose history grows past what lesson 8's trimming allows at 32,768, and the capstone task is too small to show that.
+
 ## Qwen4 in Ollama
 
 The same file, `qwen4:latest` (`Q4_K_M`), also runs in Ollama 0.40.21. This machine's Ollama loads models with a 16,384-token context by default (`OLLAMA_CONTEXT_LENGTH=16384`), so it was also tried at 32,768, set with `"options": {"num_ctx": 32768}` on Ollama's own API:
@@ -213,7 +225,7 @@ That leaves under 1,000 MiB spare. The estimate was accurate: fully loaded, Qwen
 
 ## Every run
 
-The request logs are in `.agent/logs/`, which git ignores: `20261205-105312-run-NN.jsonl` for Qwen4 on the 4090, `20261205-111110-run-NN.jsonl` and `20261205-112110-run-NN.jsonl` for the two one-slot sets, `20261205-134959-run-NN.jsonl` for the split across both GPUs, `20261205-094346-run-NN.jsonl` for the 27B, and `20261205-093717-run-NN.jsonl` for the first attempt.
+The request logs are in `.agent/logs/`, which git ignores: `20261205-105312-run-NN.jsonl` for Qwen4 on the 4090, `20261205-111110-run-NN.jsonl` and `20261205-112110-run-NN.jsonl` for the two one-slot sets, `20261205-134959-run-NN.jsonl` for the split across both GPUs, `20261205-140524-run-NN.jsonl` for the split at 262,144, `20261205-094346-run-NN.jsonl` for the 27B, and `20261205-093717-run-NN.jsonl` for the first attempt.
 
 **Qwen4 35B-A3B, all on the 4090**
 
@@ -260,7 +272,7 @@ The request logs are in `.agent/logs/`, which git ignores: `20261205-105312-run-
 | 8 | pass | 8 | 37,750 | 1,900 | 14 |
 | 9 | pass | 6 | 15,373 | 572 | 5 |
 
-**Qwen4 35B-A3B, split across the 4090 and the 2070**
+**Qwen4 35B-A3B, split across the 4090 and the 2070, 32,768 window**
 
 | Run | Result | Requests | Prompt tokens | Tokens written | Seconds |
 |---|---|---|---|---|---|
@@ -274,6 +286,21 @@ The request logs are in `.agent/logs/`, which git ignores: `20261205-105312-run-
 | 7 | pass | 9 | 29,051 | 859 | 10 |
 | 8 | pass | 7 | 21,694 | 709 | 8 |
 | 9 | pass | 7 | 21,408 | 786 | 9 |
+
+**Qwen4 35B-A3B, split across the 4090 and the 2070, 262,144 window**
+
+| Run | Result | Requests | Prompt tokens | Tokens written | Seconds |
+|---|---|---|---|---|---|
+| 0 | pass | 9 | 31,747 | 941 | 12 |
+| 1 | pass | 10 | 45,432 | 968 | 10 |
+| 2 | pass | 8 | 24,427 | 856 | 9 |
+| 3 | pass | 7 | 18,463 | 621 | 7 |
+| 4 | pass | 6 | 15,481 | 695 | 7 |
+| 5 | pass | 7 | 22,330 | 1,055 | 11 |
+| 6 | pass | 7 | 21,899 | 869 | 9 |
+| 7 | pass | 7 | 20,930 | 968 | 10 |
+| 8 | pass | 10 | 35,057 | 963 | 10 |
+| 9 | pass | 12 | 53,645 | 1,513 | 15 |
 
 **Qwen3.8 27B**
 
