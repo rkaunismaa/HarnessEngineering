@@ -108,6 +108,8 @@ Open the log of every run, passing or failing, and compare. The first time throu
 
 ### Comparison exercise
 
+[MODEL_COMPARISON.md](../../MODEL_COMPARISON.md) is a worked example: ten runs each of the 27B and Qwen4 35B-A3B on this task, with the settings held equal.
+
 Run the same eval against different models and compare rates, mean turns and mean seconds:
 
 - The 27B in LM Studio (the default).
