@@ -97,6 +97,29 @@ The first version of this document compared those runs with the 27B and conclude
 
 The two Qwen4 sets also differ in tokens, which they shouldn't: where the model sits doesn't change what it writes. Small differences in calculation between GPU and CPU may have sent the runs down different routes, or it's chance. Ten runs can't tell those apart.
 
+### Why LM Studio didn't put it all on the GPU
+
+**It had to guess.** Without a saved GPU Offload setting, LM Studio works out for itself how much of a model to put on the GPU. Qwen4 was new, so there was no saved setting for it in LM Studio's per-model settings. There is one for the 27B.
+
+**Its estimate was close to the card's size.** LM Studio's log records the estimate it made just before loading:
+
+| | |
+|---|---|
+| Model weights | 23.6 GB |
+| Context (32K, 4 slots) | 1.2 GB |
+| **Total on the GPU** | **24.7 GB** (about 23,600 MiB) |
+| The 4090's memory | 24,564 MiB |
+
+That leaves under 1,000 MiB spare. The estimate was accurate: fully loaded, Qwen4 used 22,984 MiB. But a model that nearly fills the card risks failing to load, or running out of memory partway through a request. The automatic setting seems to keep a safety margin, so it put about 15 GB on the GPU and the rest in system memory. LM Studio's exact rule isn't documented anywhere this comparison found, so the margin is inferred from what it did.
+
+**The 27B never has this problem.** It needs about 20 GB, which leaves plenty of room, so the automatic setting puts all of it on the GPU.
+
+**The 2070 didn't take the rest, because it's disabled in LM Studio.** That's deliberate: this course keeps its models on the 4090. With the 2070 enabled, LM Studio would probably have put the overflow there instead of in system memory, as it once did with the 27B. That would have been faster than system memory, but slower than everything on the 4090.
+
+**Ollama got it right because it asked for less.** By default it loaded Qwen4 with a 16K context and one request slot, so it needed less memory and all of it fitted. With `--gpu max`, LM Studio fits it even at 32K and 4 slots, with a little under 1.6 GB to spare.
+
+**To make the setting stick,** set Qwen4's GPU Offload to the maximum in its load settings in the LM Studio app, which saves it for that model. Or load it with `lms load qwen/qwen4-35b-a3b --gpu max`.
+
 ## Every run
 
 The request logs are in `.agent/logs/`, which git ignores: `20261205-105312-run-NN.jsonl` for Qwen4 on the 4090, `20261205-094346-run-NN.jsonl` for the 27B, and `20261205-093717-run-NN.jsonl` for the first attempt.
