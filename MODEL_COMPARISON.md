@@ -2,7 +2,7 @@
 
 Measured on 2026-12-05 with lesson 11's `eval`, on this repository's capstone task. The question was whether the newer and larger Qwen4 35B-A3B should replace Qwen3.8 27B as the model for this course.
 
-**Short answer:** with Qwen4 loaded entirely onto the RTX 4090, it's the better model on this machine. Both models fixed the bug in all 10 runs, and Qwen4 took about half as long. Two more sets of ten Qwen4 runs, loaded from the LM Studio app with its settings saved, gave the same result: 30 of 30 passed, at 7 to 8 seconds a run. It wrote tokens about twice as fast: 162 a second, against the 27B's 82. Neither used clearly fewer tokens. The course stays on the 27B, because every walkthrough was recorded with it, not because Qwen4 is worse.
+**Short answer:** with Qwen4 loaded entirely onto the RTX 4090, it's the better model on this machine. Both models fixed the bug in all 10 runs, and Qwen4 took about half as long. Two more sets of ten Qwen4 runs, loaded from the LM Studio app with its settings saved, gave the same result: 30 of 30 passed, at 7 to 8 seconds a run. It wrote tokens about twice as fast: 162 a second, against the 27B's 82. Neither used clearly fewer tokens. Splitting Qwen4 across the 4090 and the RTX 2070 SUPER also passed 10 of 10, but was about 30% slower than the 4090 alone. The course stays on the 27B, because every walkthrough was recorded with it, not because Qwen4 is worse.
 
 **Load Qwen4 with GPU offload at the maximum.** LM Studio's automatic setting kept part of it in system memory, which made it six times slower and led to the opposite conclusion. See "The first attempt" below.
 
@@ -27,6 +27,7 @@ Every run of both models made the complete fix: `<` became `<=` in both `monthly
 |---|---|
 | Qwen4, all on the 4090 | **162** |
 | Qwen3.8 27B, all on the 4090 | 82 |
+| Qwen4 split across the 4090 and the 2070 | 116 |
 | Qwen4 in Ollama, 16K context, all on the 4090 | 106 |
 | Qwen4 in Ollama, 32K context, 39% CPU / 61% GPU | 105 |
 | Qwen4 with LM Studio's automatic offload, partly in system memory | 27 |
@@ -98,6 +99,26 @@ The three Qwen4 sets agree. The agent sends one request at a time, so the extra 
 
 **Loading Qwen4 from the app:** the first attempt from the app, with GPU Offload at the maximum and the app's other settings left as they were, failed. It tried to reserve 6,405 MiB for the conversation cache, and with the whole model on the GPU there wasn't room. The log doesn't record the settings it used, but the load worked once the slots were set to one. `lms load qwen/qwen4-35b-a3b -c 32768 --gpu max`, with four slots sharing one cache, fits too.
 
+## Qwen4 split across both GPUs
+
+The RTX 2070 SUPER is normally disabled in LM Studio for this course. For this test it was switched on, with LM Studio's GPU split set to "evenly", and Qwen4 was loaded with its saved settings (GPU Offload at the maximum, 32,768 context, one slot). LM Studio then put about 18,700 MiB on the 4090 and about 4,700 MiB on the 2070 (5,000 MiB in use there, of which about 350 MiB is the desktop), even though the whole model fits on the 4090. The sampling settings were the same as before.
+
+| Per run | Qwen4, 4090 + 2070 | Qwen4, 4090 alone (1 slot, set 2) | Qwen3.8 27B |
+|---|---|---|---|
+| Passed | **10 of 10** | 10 of 10 | 10 of 10 |
+| Requests | 7.9 (6 to 10) | 7.7 (6 to 11) | 7.7 (6 to 9) |
+| Prompt tokens | 25,724 (13,608 to 42,690) | 25,614 (14,316 to 46,546) | 26,154 (20,799 to 31,592) |
+| Tokens written | 1,063 (580 to 1,886) | 1,010 (556 to 1,900) | 1,151 (1,057 to 1,373) |
+| Model time | 11.1 s (6 to 19) | **7.8 s** (5 to 14) | 13.0 s (12 to 15) |
+| Speed (400 tokens, rivers prompt) | 116 tokens/s | 162 tokens/s | 82 tokens/s |
+
+- **The split costs speed and buys nothing here.** Each token passes through every layer in turn, and the layers on the 2070 run at its speed. Its memory bandwidth is less than half the 4090's, so the whole model slows down. Measured over the eval, it wrote 96 tokens per second of model time, against 129 to 130 on the 4090 alone.
+- **It's still much faster than spilling into system memory** (27 tokens a second).
+- **The model behaved the same.** Pass rate, requests and token use match the 4090-alone sets. Only the speed differs.
+- **A split is worth it only for room**, such as a context too long for the 4090 alone. Then the 2070's extra 8 GB is faster than system memory.
+
+A first split set was run by mistake without the temperature and top_p settings, so it used LM Studio's defaults. It also passed 10 of 10, in 8.8 s a run on average, but it isn't comparable and is left out of the table. Its logs are `.agent/logs/20261205-134803-run-NN.jsonl`.
+
 ## Qwen4 in Ollama
 
 The same file, `qwen4:latest` (`Q4_K_M`), also runs in Ollama 0.40.21. This machine's Ollama loads models with a 16,384-token context by default (`OLLAMA_CONTEXT_LENGTH=16384`), so it was also tried at 32,768, set with `"options": {"num_ctx": 32768}` on Ollama's own API:
@@ -156,7 +177,7 @@ That leaves under 1,000 MiB spare. The estimate was accurate: fully loaded, Qwen
 
 ## Every run
 
-The request logs are in `.agent/logs/`, which git ignores: `20261205-105312-run-NN.jsonl` for Qwen4 on the 4090, `20261205-111110-run-NN.jsonl` and `20261205-112110-run-NN.jsonl` for the two one-slot sets, `20261205-094346-run-NN.jsonl` for the 27B, and `20261205-093717-run-NN.jsonl` for the first attempt.
+The request logs are in `.agent/logs/`, which git ignores: `20261205-105312-run-NN.jsonl` for Qwen4 on the 4090, `20261205-111110-run-NN.jsonl` and `20261205-112110-run-NN.jsonl` for the two one-slot sets, `20261205-134959-run-NN.jsonl` for the split across both GPUs, `20261205-094346-run-NN.jsonl` for the 27B, and `20261205-093717-run-NN.jsonl` for the first attempt.
 
 **Qwen4 35B-A3B, all on the 4090**
 
@@ -202,6 +223,21 @@ The request logs are in `.agent/logs/`, which git ignores: `20261205-105312-run-
 | 7 | pass | 8 | 27,443 | 1,136 | 9 |
 | 8 | pass | 8 | 37,750 | 1,900 | 14 |
 | 9 | pass | 6 | 15,373 | 572 | 5 |
+
+**Qwen4 35B-A3B, split across the 4090 and the 2070**
+
+| Run | Result | Requests | Prompt tokens | Tokens written | Seconds |
+|---|---|---|---|---|---|
+| 0 | pass | 9 | 31,874 | 1,232 | 12 |
+| 1 | pass | 6 | 13,608 | 620 | 6 |
+| 2 | pass | 10 | 42,690 | 1,713 | 17 |
+| 3 | pass | 6 | 14,296 | 580 | 6 |
+| 4 | pass | 10 | 34,459 | 1,500 | 15 |
+| 5 | pass | 8 | 29,846 | 1,886 | 19 |
+| 6 | pass | 7 | 18,315 | 748 | 8 |
+| 7 | pass | 9 | 29,051 | 859 | 10 |
+| 8 | pass | 7 | 21,694 | 709 | 8 |
+| 9 | pass | 7 | 21,408 | 786 | 9 |
 
 **Qwen3.8 27B**
 
