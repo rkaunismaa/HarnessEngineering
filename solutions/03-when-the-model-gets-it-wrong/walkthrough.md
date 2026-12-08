@@ -489,7 +489,37 @@ For this call, each check in turn:
 | `validate_args` | `[]`: `list_files` has no required parameters, `pattern` is a known parameter, and its value is a string | `Error: ` and every problem, joined with `; ` |
 | `tool.fn(**args)` inside `try` | **raised `NotImplementedError`** | |
 
-The arguments were perfectly valid. The failure came from inside the tool. `list_files` calls `_files_under(base, "/tmp/scratch3/*.py")`, which calls `base.glob(pattern)`. Python's `pathlib` only accepts patterns relative to the folder it searches. On the Python 3.10 this course runs on, it raises `NotImplementedError("Non-relative patterns are unsupported")` as soon as the generator is consumed, inside `sorted`. Nothing in `list_files` catches it, so it propagates up into `_dispatch`. There, `except Exception` turns it into:
+The arguments were perfectly valid. The failure came from inside the tool, and it happened in four steps.
+
+**1. `list_files` works out where to search.** The model sent only `pattern`, so `path` keeps its default of `"."`. `ws.resolve(".")` turns that into the project root, `/tmp/scratch3`. So `base` is `Path("/tmp/scratch3")`, a folder that exists, and the `is_dir()` check passes.
+
+**2. It hands the pattern to `pathlib`.** `_files_under(base, "/tmp/scratch3/*.py")` calls `base.glob("/tmp/scratch3/*.py")`. `Path.glob` searches **inside** `base`: the pattern describes a path *below* that folder, and each match is `base` joined with whatever the pattern matched. Some examples, with `base = /tmp/scratch3`:
+
+| Pattern | Means | Finds |
+|---|---|---|
+| `*.py` | `.py` files directly in `/tmp/scratch3` | `/tmp/scratch3/calc.py`, ... |
+| `**/*.py` | `.py` files in `/tmp/scratch3` or any folder below it | the same, plus any in subfolders |
+| `/tmp/scratch3/*.py` | `/tmp/scratch3` + `/tmp/scratch3/*.py`? | nothing sensible: an absolute path can't sit *below* another folder |
+
+An absolute pattern (one starting with `/`) asks for something `glob` can't express: "search inside this folder for a path that starts at the root of the disk". `pathlib` doesn't guess what you meant. It refuses with `NotImplementedError("Non-relative patterns are unsupported")`.
+
+**3. The error appears one line later than you'd expect.** `base.glob(...)` doesn't search straight away. It returns a *generator*, which does its work only when something asks it for items. So the call on line 24 succeeds, and so does building `found`, a second generator wrapped around the first. The error is raised when `sorted(found, ...)` on line 26 starts pulling items out. The traceback, reproduced on this course's Python 3.10:
+
+```
+  File ".../agent/tools/files.py", line 26, in _files_under
+    return sorted(found, key=lambda p: p.relative_to(base).as_posix())
+  File ".../agent/tools/files.py", line 24, in <genexpr>
+    found = (p for p in base.glob(pattern)
+  File "/usr/lib/python3.10/pathlib.py", line 1032, in glob
+    raise NotImplementedError("Non-relative patterns are unsupported")
+NotImplementedError: Non-relative patterns are unsupported
+```
+
+**4. Nothing stops it until `_dispatch`.** Neither `_files_under` nor `list_files` catches exceptions, so it propagates up into `_dispatch`.
+
+**Why the model sent it.** This prompt told it to, to make the failure happen on purpose. But models make this mistake unprompted too: they often think in full paths, and the tool's description of `pattern` ("Glob pattern relative to path") is easy to skim past. The call that would have worked is `{"pattern": "*.py"}`, which searches the project root by default.
+
+**Why this is lesson 3's point.** Nothing in the harness anticipated an absolute pattern. There's no check for it in `list_files` and no special error message. It still doesn't crash the agent, because `_dispatch` wraps every tool call in `try`/`except Exception`. There, `except Exception` turns it into:
 
 ```
 Error: NotImplementedError: Non-relative patterns are unsupported
