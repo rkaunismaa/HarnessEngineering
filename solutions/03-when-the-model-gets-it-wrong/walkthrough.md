@@ -491,7 +491,24 @@ For this call, each check in turn:
 
 The arguments were perfectly valid. The failure came from inside the tool, and it happened in four steps.
 
-**1. `list_files` works out where to search.** The model sent only `pattern`, so `path` keeps its default of `"."`. `ws.resolve(".")` turns that into the project root, `/tmp/scratch3`. So `base` is `Path("/tmp/scratch3")`, a folder that exists, and the `is_dir()` check passes.
+**1. `list_files` works out where to search.** The model sent only `pattern`, so `path` keeps its default of `"."`. `ws.resolve(".")` turns that into the project root, `/tmp/scratch3`. So `base` is `Path("/tmp/scratch3")`, a folder that exists, and the `is_dir()` check passes. Here are the two functions involved, from `agent/tools/files.py`, with the file's line numbers on the left:
+
+```python
+22  def _files_under(base: Path, pattern: str):
+23      """Sorted files below ``base`` matching ``pattern``, skipping noise directories."""
+24      found = (p for p in base.glob(pattern)
+25               if p.is_file() and not SKIP_DIRS.intersection(p.relative_to(base).parts))
+26      return sorted(found, key=lambda p: p.relative_to(base).as_posix())
+    ...
+60  def make_list_files(ws: Workspace) -> Tool:
+61      def list_files(pattern: str = "**/*", path: str = ".") -> str:
+62          base = ws.resolve(path)
+63          if not base.is_dir():
+64              return f"Error: directory not found: {path}"
+65          files = [_rel(ws, p) for p in _files_under(base, pattern)]
+```
+
+`list_files` passes `base` and the model's pattern to `_files_under` on line 65.
 
 **2. It hands the pattern to `pathlib`.** `_files_under(base, "/tmp/scratch3/*.py")` calls `base.glob("/tmp/scratch3/*.py")`. `Path.glob` searches **inside** `base`: the pattern describes a path *below* that folder, and each match is `base` joined with whatever the pattern matched. Some examples, with `base = /tmp/scratch3`:
 
@@ -503,7 +520,7 @@ The arguments were perfectly valid. The failure came from inside the tool, and i
 
 An absolute pattern (one starting with `/`) asks for something `glob` can't express: "search inside this folder for a path that starts at the root of the disk". `pathlib` doesn't guess what you meant. It refuses with `NotImplementedError("Non-relative patterns are unsupported")`.
 
-**3. The error appears one line later than you'd expect.** `base.glob(...)` doesn't search straight away. It returns a *generator*, which does its work only when something asks it for items. So the call on line 24 succeeds, and so does building `found`, a second generator wrapped around the first. The error is raised when `sorted(found, ...)` on line 26 starts pulling items out. The traceback, reproduced on this course's Python 3.10:
+**3. The error appears one line later than you'd expect.** `base.glob(...)` doesn't search straight away. It returns a *generator*, which does its work only when something asks it for items. So line 24, which calls `base.glob(pattern)` and builds `found` (a second generator wrapped around the first), runs without error. The error is raised on line 26, when `sorted(found, ...)` starts pulling items out of `found`. That's why the traceback below lists line 26 first: it's where Python was when the error started. The lines under it show the chain it went through: line 26 asked line 24's generator for an item, and that asked `pathlib`'s `glob`, which raised. Reproduced on this course's Python 3.10:
 
 ```
   File ".../agent/tools/files.py", line 26, in _files_under
