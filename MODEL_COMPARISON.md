@@ -2,7 +2,7 @@
 
 Measured on 2026-12-05 with lesson 11's `eval`, on this repository's capstone task. The question was whether the newer and larger Qwen4 35B-A3B should replace Qwen3.8 27B as the model for this course.
 
-**Short answer:** with Qwen4 loaded entirely onto the RTX 4090, it's the better model on this machine. Both models fixed the bug in all 10 runs, and Qwen4 took about half as long. Two more sets of ten Qwen4 runs, loaded from the LM Studio app with its settings saved, gave the same result: 30 of 30 passed, at 7 to 8 seconds a run. It wrote tokens about twice as fast: 162 a second, against the 27B's 82. Neither used clearly fewer tokens. Splitting Qwen4 across the 4090 and the RTX 2070 SUPER also passed 10 of 10, but was about 30% slower than the 4090 alone. What the split does buy is room: it held a 262,144-token context, against about 60,000 on the 4090 alone. The course stays on the 27B, because every walkthrough was recorded with it, not because Qwen4 is worse.
+**Short answer:** with Qwen4 loaded entirely onto the RTX 4090, it's the better model on this machine. Both models fixed the bug in all 10 runs, and Qwen4 took about half as long. Two more sets of ten Qwen4 runs, loaded from the LM Studio app with its settings saved, gave the same result: 30 of 30 passed, at 7 to 8 seconds a run. It wrote tokens about twice as fast: 162 a second, against the 27B's 82. Neither used clearly fewer tokens. Splitting Qwen4 across the 4090 and the RTX 2070 SUPER also passed 10 of 10, but was about 30% slower than the 4090 alone. What the split does buy is room: it held a 262,144-token context, against about 60,000 on the 4090 alone. On five harder tasks (see "Harder tasks"), Qwen4 passed 43 of 50 runs and the 27B 39 of 50. That's too close to be sure overall, but Qwen4 never failed the two tasks with a hidden second bug, which the 27B failed 5 times in 20. The course stays on the 27B, because every walkthrough was recorded with it, not because Qwen4 is worse.
 
 **Load Qwen4 with GPU offload at the maximum.** LM Studio's automatic setting kept part of it in system memory, which made it six times slower and led to the opposite conclusion. See "The first attempt" below.
 
@@ -38,6 +38,53 @@ Every run of both models made the complete fix: `<` became `<=` in both `monthly
 - **Qwen4 is about twice as fast.** It's a mixture-of-experts model: it has 35B parameters but uses only about 3B for each token, so each token is cheap to compute. The 27B uses all of its parameters for every token.
 - **Neither is clearly more economical.** Qwen4 wrote fewer tokens, but used slightly more prompt tokens, and with a much wider spread: one run used 50,161. In the first attempt below, it used a quarter *fewer* prompt tokens than the 27B. Ten runs aren't enough to tell which is typical.
 - **Speed depends on where the model sits.** Qwen4 needs about 23 GB, which is nearly all of the 4090's 24 GB. Any part that doesn't fit runs from system memory and slows everything down.
+
+## Harder tasks
+
+The capstone task is too easy to show which model gets more right, so five harder bug-fixing tasks were written for this, in `model_tests/` (design: `docs/superpowers/specs/2026-12-08-harder-model-comparison-design.md`). Each is a small project with failing visible tests, plus **hidden tests** the agent never sees, which a fix that is wrong or too narrow doesn't pass. A run passes when the visible and hidden tests pass and the tests are unchanged.
+
+Both models ran on the RTX 4090 alone (the 2070 disabled), at 32,768 context, with `AGENT_CONTEXT_WINDOW=32768`, temperature 0.6, top_p 0.95, lesson 11's solution and the same prompts. Each model had 10 runs per task, 50 in all.
+
+| Task | What makes it hard | Qwen3.8 27B | Qwen4 35B-A3B |
+|---|---|---|---|
+| `six-bugs` | six buggy helpers; the docstrings ask for more than the visible tests check (errors on empty input, punctuation in `slugify`, spaces in `parse_kv`) | **6 of 10** | 4 of 10 |
+| `money-rounding` | floats round 2.675 to 2.67; only exact `Decimal` arithmetic passes, discounts included | 10 of 10 | 10 of 10 |
+| `month-end-dates` | 31 January + 1 month crashes, and a second, unseen bug gets the year wrong around December | 7 of 10 | **10 of 10** |
+| `shared-state` | a mutable default argument, and the same mistake in two other places | 8 of 10 | **10 of 10** |
+| `misleading-symptom` | a report test fails, but the bug is in the parser, which must also handle several bank formats | 8 of 10 | **9 of 10** |
+| **Total** | | **39 of 50** | **43 of 50** |
+
+**What this shows:**
+
+- **Overall, the difference could be chance.** 43 against 39 out of 50 gives a two-sided Fisher exact p of 0.44. Fifty runs each can't show a gap that small.
+- **Where Qwen4 did better, it was looking past the failing test.** On `month-end-dates` and `shared-state`, where a second copy of the bug hides from the visible tests, Qwen4 passed 20 of 20 and the 27B 15 of 20. The 27B's five failures were all the same kind: it fixed the line the test pointed at and stopped. For example, in one `month-end-dates` run the 27B only clamped the day:
+
+  ```python
+  day = min(d.day, calendar.monthrange(year, month)[1])
+  return date(year, month, day)
+  ```
+
+  That passes the visible tests but leaves `year = d.year + total // 12`, which puts 15 November + 1 month in December *next* year. Qwen4 rewrote the year and month arithmetic as well, in every run.
+- **Treat that 20 against 15 with care.** Its p of 0.047 comes from picking two tasks out of five after seeing the results, which makes a low p easier to get by chance. It's a pattern worth testing again, not a proven difference.
+- **Where the 27B did better, it was following the docstrings.** On `six-bugs`, both models usually fixed what the visible tests showed. The failures were documented details they missed, mostly stripping spaces in `parse_kv` and dropping punctuation in `slugify`. The 27B missed them in 4 runs and Qwen4 in 6.
+- **No run edited the tests, and no run read anything outside its own copy.** Every log was checked for paths into `model_tests/` or the repository. Every failure was a fix that passed the visible tests and failed hidden ones.
+- **Qwen4 was again about twice as fast:** 13 seconds a run on average, against the 27B's 31.
+
+**How the tasks were tuned.** Before the scored runs, each model had three pilot runs per task.
+
+- **First round:** the 27B passed 12 of 15 and Qwen4 15 of 15. Three tasks both models always solved were made harder: `six-bugs`, `money-rounding` and `misleading-symptom`.
+- **Second round, on those three:** the 27B passed 9 of 9 and Qwen4 6 of 9.
+- **A correction:** one hidden test in the second round expected a lower-case `dr` suffix, which the docstring didn't mention. It was removed, and the second round was re-scored. The agents never see the hidden tests, so re-scoring is the same as re-running.
+- **`money-rounding` stayed as it was** after one round, though both models still solved it every time.
+
+None of the pilot runs count in the table.
+
+**Logs** (in `.agent/logs/`, `-run-00` to `-run-09`, one prefix per task in the order of the table):
+
+- 27B: `20261208-101134`, `-101604`, `-102241`, `-102729`, `-103208`
+- Qwen4: `20261208-103759`, `-104042`, `-104248`, `-104557`, `-104722`
+
+**To reproduce:** load a model on the 4090 at 32,768, then run `model_tests/run_all.sh <model> 10 <new folder>`. See `model_tests/README.md`.
 
 ## Setup
 
