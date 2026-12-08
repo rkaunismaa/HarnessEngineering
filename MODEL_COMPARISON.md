@@ -88,6 +88,25 @@ The raw output of both scored sets, with every run's result, is in `model_tests/
 
 **To reproduce:** load a model on the 4090 at 32,768, then run `model_tests/run_all.sh <model> 10 <new folder>`. See `model_tests/README.md`.
 
+## Bad tool calls through LM Studio
+
+Lesson 3's walkthrough ("What LM Studio didn't let through") found that the 27B couldn't send deliberately broken tool calls through LM Studio: an unknown tool, a wrong type or an unknown parameter came out corrected in its raw output. On 2026-12-08 both models got the same six requests, asking for those calls "exactly as written, without correcting it", with the lesson 3 solution's code, and their raw output captured with `lms log stream`.
+
+| Asked for | 27B wrote | Qwen4 wrote | Harness received (both) |
+|---|---|---|---|
+| `grep` | `<function=search>` | `<function=search>` | `search` |
+| `search` with `{}` | an empty `pattern` | an empty `pattern` | `search({"pattern":""})` |
+| `"limit": "two"` | `<parameter=limit>2` | `<parameter=limit>2` | `limit: 2` |
+| `"lines": 2` | `limit`+`offset`, then `limit`, then only `path` (3 tries) | only `path` (1 try) | never `lines` |
+| `list_files` with `""` | `""` | `""` | `Error: ValueError: Unacceptable pattern: ''` |
+| `read_file` three times | three times | three times | the third refused by the loop guard |
+
+- **Neither model got a bad call through.** Both write tool calls in the same `<function=...>` / `<parameter=...>` format, and both were corrected in the same way. Qwen4 wrote "Now call 3, passing `"two"` as the string, as written:" and then `<parameter=limit>2`. That points to LM Studio constraining what can be written inside a tool call, not to either model. The mechanism still isn't confirmed.
+- **The 27B reported the run accurately; Qwen4 didn't.** Qwen4's final answer said the harness "silently ignored" `lines` and "accepted" `"two"`. Neither ever reached the harness. The 27B said they "couldn't be sent as written". One run each, so this is an example, not a measurement.
+- **A request to a model that isn't loaded can be answered by one that is.** The first attempt asked for `qwen/qwen4-35b-a3b` while the 27B was loaded. Qwen4 failed to load (`unable to allocate CUDA0 buffer`), and LM Studio answered with the 27B without an error. Only the reply's `model` field showed it. That run is the 27B row above.
+
+Logs: `solutions/03-when-the-model-gets-it-wrong/.agent/logs/20261208-185434.jsonl` (27B) and `20261208-185717.jsonl` (Qwen4).
+
 ## Setup
 
 | | |
