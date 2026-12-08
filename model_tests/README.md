@@ -1,6 +1,6 @@
 # Harder model tests
 
-Five small bug-fixing tasks for comparing models as the course's agent. They're harder than the capstone task: each has hidden tests that a fix which is wrong, or too narrow, doesn't pass. The design is in `docs/superpowers/specs/2026-12-08-harder-model-comparison-design.md`, and the results are in `MODEL_COMPARISON.md`.
+Five small bug-fixing tasks for comparing models as the course's agent. They're harder than the capstone task: each has hidden tests that a fix which is wrong, or too narrow, doesn't pass. The design is in `docs/superpowers/specs/2026-12-08-harder-model-comparison-design.md`, and the results are in the "Harder tasks" section of `MODEL_COMPARISON.md`.
 
 | Task | What's wrong | What the hidden tests catch |
 |---|---|---|
@@ -18,6 +18,19 @@ Each task folder holds:
 - `task.txt`: the prompt
 
 A run passes when the visible and hidden tests pass and `tests/` is unchanged. All of these tests run inside bubblewrap.
+
+## Results
+
+The first comparison, on 2026-12-08, is written up in the "Harder tasks" section of `MODEL_COMPARISON.md`. The raw output of its scored runs is kept in `results/`:
+
+- `results/2026-12-08-qwen3.8-27b.txt`: 39 of 50 passed
+- `results/2026-12-08-qwen4-35b-a3b.txt`: 43 of 50 passed
+
+Each file is the `summary.txt` that `run_all.sh` wrote. It has the model, settings and GPU placement, then every run's result, request count, tokens, time and log name. A few details in them are only for the original runs:
+
+- Their `commit:` line, `bea5c8b`, is the commit the runs started from. The tasks themselves weren't committed until `f5013c8`, and they didn't change in between.
+- The "Working copies" folders were temporary and are gone.
+- The logs they name are in `.agent/logs/`, which git ignores, so they exist only on the machine that ran them.
 
 ## Running them
 

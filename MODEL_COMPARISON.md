@@ -84,6 +84,8 @@ None of the pilot runs count in the table.
 - 27B: `20261208-101134`, `-101604`, `-102241`, `-102729`, `-103208`
 - Qwen4: `20261208-103759`, `-104042`, `-104248`, `-104557`, `-104722`
 
+The raw output of both scored sets, with every run's result, is in `model_tests/results/`.
+
 **To reproduce:** load a model on the 4090 at 32,768, then run `model_tests/run_all.sh <model> 10 <new folder>`. See `model_tests/README.md`.
 
 ## Setup
