@@ -40,7 +40,7 @@ Then, as before:
 - **It's your `agent/`**, because you've written lesson 4 yourself or copied this solution into it: run the command from the repository root.
 - **Leave your `agent/` alone**: `cd solutions/04-editing-files` and run the same command there. That's how the run on this page was made, so its log is in that folder's `.agent/logs/`.
 
-To watch what LM Studio turns each request into, run `lms log stream -s model --filter input,output` in a second terminal first. To try the stale-file check yourself, open `calc.py` in an editor, run the command, and save a change straight after the first request appears in that second terminal.
+To watch what LM Studio turns each request into, run `lms log stream -s model --filter input,output` in a second terminal first. To try the stale-file check yourself, open `calc.py` in an editor, run the command, and save a change straight after the first request appears in that second terminal. Or, to get the same timing as this page, save the watcher script from [step 5](#step-5-meanwhile-the-file-changes) as `watch.py` and start it in the background just before the command, as shown there.
 
 **From this lesson on, the agent changes files.** `edit_file` and `write_file` don't ask before writing; only `bash` does, until lesson 5. Always point `--root` at a throwaway copy.
 
@@ -523,7 +523,50 @@ self.messages == [
 
 ## Step 5. Meanwhile, the file changes
 
-This is the arranged part. The watcher saw the first log line (written by `_request` as soon as reply 1 arrived), waited 0.3 s, by which time `read_file` had long finished, and appended a line to `calc.py`. On disk the file is now:
+This is the arranged part. Nothing in the harness or the model did this: a separate Python script, started just before the `ask` command, changed the file from outside, the way your editor would. It isn't part of the course code. This is all of it:
+
+```python
+"""watch.py LOGDIR FILE LINE: when a new log file gets its first line, wait 0.3 s and append LINE to FILE."""
+import sys, time, os
+from pathlib import Path
+logdir, target, line = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+before = set(logdir.glob("*.jsonl")) if logdir.exists() else set()
+t0 = time.time()
+while time.time() - t0 < 120:
+    new = [p for p in (logdir.glob("*.jsonl") if logdir.exists() else []) if p not in before]
+    if new and new[0].stat().st_size > 0:
+        time.sleep(0.3)
+        with open(target, "a") as f: f.write(line + "\n")
+        print(f"[watch] {time.strftime('%H:%M:%S')} appended {line!r} to {target} after the first log line of {new[0].name}", file=sys.stderr)
+        break
+    time.sleep(0.02)
+```
+
+It was started in the background, from `solutions/04-editing-files`, just before the `ask` command:
+
+```
+python3 watch.py .agent/logs /tmp/scratch4/calc.py 'print(total([10, 20]))' &
+```
+
+**How it works:**
+
+1. **It notes which log files already exist** (`before`), so it can spot the new one this run creates.
+2. **It checks every 0.02 s for a new `.jsonl` file with something in it.** The harness writes the first line of its log (lesson 1's `RunLog`) in `_request`, as soon as reply 1 has arrived. So "the log has a line" means "the model has just asked to read `calc.py`".
+3. **It waits 0.3 s, then appends one line to `calc.py` and stops.** It never touches the file again, and it gives up after 120 seconds if no log appears.
+
+**Why the timing works.** The change has to land after `read_file` has read the file and before `edit_file` checks it:
+
+```
+ reply 1 arrives ──> log line written ──> read_file runs (a few ms) ──> request 2 sent ──> model thinks (seconds) ──> edit_file
+                     │                                                                                      ▲
+                     └── watcher sees it, waits 0.3 s, appends the line ─────────────── lands in here ──────┘
+```
+
+Reading a five-line file takes a few milliseconds, so after 0.3 s `read_file` has long finished, and the tracker has noted the file as it was. Reply 2 takes the model several seconds to write, so the change is in place well before `edit_file` runs. 0.3 s is just a safe point inside that gap.
+
+**Why arrange it at all.** In real use this happens when you save the file in your editor while the agent works, but you can't time that by hand reliably. The watcher makes it happen at the same point every time. Everything after this, every call and reply, is the model and the harness reacting on their own.
+
+On disk the file is now:
 
 ```python
 def total(items):
