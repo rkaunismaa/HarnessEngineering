@@ -21,7 +21,16 @@ This page builds on the walkthroughs for [lesson 1](../01-the-loop/walkthrough.m
 
 ## Running it yourself
 
+You can recreate this run's setup exactly, but not the model's exact replies: it used LM Studio's default sampling with no seed, so the wording, and sometimes the route, will differ (see [below](#why-your-run-may-differ-from-this-page)). The refused edit in step 6 should still happen, because the watcher causes it, not the model.
+
+**From this lesson on, the agent changes files.** `edit_file` and `write_file` don't ask before writing; only `bash` does, until lesson 5. Always point `--root` at a throwaway copy.
+
+**1. Check the model.** This run used `qwen/qwen3.8-27b` in LM Studio, at a 32K context, entirely on the 4090. `lms ps` should list it.
+
+**2. Make a fresh practice project,** from the repository root:
+
 ```
+rm -rf /tmp/scratch4
 uv run python scripts/make_fixture.py scratch /tmp/scratch4
 ```
 
@@ -35,20 +44,35 @@ print(total([1, 2]))
 print(total([3]))
 ```
 
-Then, as before:
-
-- **It's your `agent/`**, because you've written lesson 4 yourself or copied this solution into it: run the command from the repository root.
-- **Leave your `agent/` alone**: `cd solutions/04-editing-files` and run the same command there. That's how the run on this page was made, so its log is in that folder's `.agent/logs/`.
-
-To watch what LM Studio turns each request into, run `lms log stream -s model --filter input,output` in a second terminal first. To try the stale-file check yourself, open `calc.py` in an editor, run the command, and save a change straight after the first request appears in that second terminal. Or, to get the same timing as this page, start the watcher from [step 5](#step-5-meanwhile-the-file-changes) in the background just before the command. From `solutions/04-editing-files`:
+**3. Optional: watch what the model reads and writes.** In a second terminal, run:
 
 ```
+lms log stream -s model --filter input,output
+```
+
+It shows the text LM Studio's chat template makes of each request, and the model's raw output.
+
+**4. Start the watcher, then the command.** In the first terminal, from this solution's folder, so this folder's `agent/` runs and not yours:
+
+```
+cd solutions/04-editing-files
 python3 ../../scripts/watch.py .agent/logs /tmp/scratch4/calc.py 'print(total([10, 20]))' &
+uv run python -m agent ask "In calc.py rename the function total to add_up everywhere, using edit_file. Then use write_file to create CHANGES.md with one line describing the change." --root /tmp/scratch4
 ```
 
-From the repository root (your own `agent/`), use `scripts/watch.py` instead of `../../scripts/watch.py`.
+Run the `ask` straight after starting the watcher: the watcher gives up after 120 seconds. [Step 5](#step-5-meanwhile-the-file-changes) shows the watcher's code and explains its timing. That's how the run on this page was made, so its log is in this folder's `.agent/logs/`.
 
-**From this lesson on, the agent changes files.** `edit_file` and `write_file` don't ask before writing; only `bash` does, until lesson 5. Always point `--root` at a throwaway copy.
+To run **your own** `agent/` instead (lesson 4 written yourself, or this solution copied into it), run both lines from the repository root, with `scripts/watch.py` in place of `../../scripts/watch.py`.
+
+Without the watcher, you can make the change by hand: open `calc.py` in an editor, run the command, and save a change straight after the first request appears in the second terminal. It's hard to time, which is why this page used the watcher.
+
+**5. If it asks `Run this command?`**, answer `y` only for running the file, such as `python3 calc.py`, and `n` for anything else. That's how this page's run was driven. The model may not ask at all.
+
+**6. Compare.**
+
+- **The terminal:** the watcher prints `[watch] ... appended 'print(total([10, 20]))' ...`, and then the model's answer appears.
+- **The log:** `uv run python -m agent log` shows every call. Look for `read_file`, then `edit_file` refused with `Error: the file changed on disk since you last read it`, then another `read_file`, and an edit with 4 replacements.
+- **The files:** `cat /tmp/scratch4/calc.py /tmp/scratch4/CHANGES.md`. `calc.py` should have `add_up` in all four places, including the watcher's line.
 
 ### Why your run may differ from this page
 
