@@ -40,7 +40,13 @@ Then, as before:
 - **It's your `agent/`**, because you've written lesson 4 yourself or copied this solution into it: run the command from the repository root.
 - **Leave your `agent/` alone**: `cd solutions/04-editing-files` and run the same command there. That's how the run on this page was made, so its log is in that folder's `.agent/logs/`.
 
-To watch what LM Studio turns each request into, run `lms log stream -s model --filter input,output` in a second terminal first. To try the stale-file check yourself, open `calc.py` in an editor, run the command, and save a change straight after the first request appears in that second terminal. Or, to get the same timing as this page, save the watcher script from [step 5](#step-5-meanwhile-the-file-changes) as `watch.py` and start it in the background just before the command, as shown there.
+To watch what LM Studio turns each request into, run `lms log stream -s model --filter input,output` in a second terminal first. To try the stale-file check yourself, open `calc.py` in an editor, run the command, and save a change straight after the first request appears in that second terminal. Or, to get the same timing as this page, start the watcher from [step 5](#step-5-meanwhile-the-file-changes) in the background just before the command. From `solutions/04-editing-files`:
+
+```
+python3 ../../scripts/watch.py .agent/logs /tmp/scratch4/calc.py 'print(total([10, 20]))' &
+```
+
+From the repository root (your own `agent/`), use `scripts/watch.py` instead of `../../scripts/watch.py`.
 
 **From this lesson on, the agent changes files.** `edit_file` and `write_file` don't ask before writing; only `bash` does, until lesson 5. Always point `--root` at a throwaway copy.
 
@@ -523,11 +529,19 @@ self.messages == [
 
 ## Step 5. Meanwhile, the file changes
 
-This is the arranged part. Nothing in the harness or the model did this: a separate Python script, started just before the `ask` command, changed the file from outside, the way your editor would. It isn't part of the course code. This is all of it:
+This is the arranged part. Nothing in the harness or the model did this: a separate Python script, started just before the `ask` command, changed the file from outside, the way your editor would. It isn't part of the agent. It's in the repository as `scripts/watch.py`, and this is all of it:
 
 ```python
-"""watch.py LOGDIR FILE LINE: when a new log file gets its first line, wait 0.3 s and append LINE to FILE."""
-import sys, time, os
+# scripts/watch.py
+"""Change a file from outside while the agent is working, at a repeatable moment.
+
+    python3 scripts/watch.py LOGDIR FILE LINE &
+
+When a new log file in LOGDIR gets its first line, wait 0.3 s and append LINE to
+FILE, then stop. Gives up after 120 s. Used by the lesson 4 walkthrough (step 5)
+to make the stale-file check fire: start it just before an `ask` command.
+"""
+import sys, time
 from pathlib import Path
 logdir, target, line = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
 before = set(logdir.glob("*.jsonl")) if logdir.exists() else set()
@@ -545,7 +559,7 @@ while time.time() - t0 < 120:
 It was started in the background, from `solutions/04-editing-files`, just before the `ask` command:
 
 ```
-python3 watch.py .agent/logs /tmp/scratch4/calc.py 'print(total([10, 20]))' &
+python3 ../../scripts/watch.py .agent/logs /tmp/scratch4/calc.py 'print(total([10, 20]))' &
 ```
 
 **How it works:**
