@@ -164,7 +164,15 @@ def _ask(args) -> int:
     ...                                   # unchanged since lesson 3: error / max_turns / print
 ```
 
-### 2a. `sandbox_available()`: can bubblewrap really run here?
+### 2a. `sandbox.py`: what the sandbox is, and can it run here?
+
+`agent/sandbox.py` (60 lines) has one job: build the command line that runs a shell command inside **bubblewrap** (`bwrap`), and check that bubblewrap works on this machine. Step 5 is the first time a command actually runs inside it. This step is where `_ask` decides whether to use it.
+
+**What bubblewrap is.** `bwrap` is a small Linux program that starts a command in a set of fresh *namespaces*. A namespace is the kernel's way of giving a process its own private copy of something: its own list of mounted filesystems, its own network, its own process numbers. Inside, the command sees only what `bwrap` set up for it, in the order given on its command line: "mount this folder here, read-only", "put an empty folder there", "remove this environment variable". `bwrap` doesn't need root: it uses *user namespaces*, which ordinary users can create on most Linux systems. Nothing about the sandbox is stored anywhere. It's built from scratch for each command and disappears when the command ends.
+
+The file has four pieces, in order.
+
+**1. `SandboxConfig`: the three settings.**
 
 ```python
 # agent/sandbox.py
@@ -173,8 +181,20 @@ class SandboxConfig:
     enabled: bool = True
     network: bool = False
     extra_writable: list[Path] = field(default_factory=list)
+```
 
+| Field | Default | What it changes |
+|---|---|---|
+| `enabled` | `True` | `run_shell` (step 5) uses `bwrap` only when the workspace has a `SandboxConfig` *and* `enabled` is true. `_ask` never sets it to `False`: with no sandbox it passes `None` instead. The field lets other code switch the sandbox off while keeping the config; the lesson's tests check that `enabled=False` runs commands without `bwrap`. |
+| `network` | `False` | `True` adds `--share-net` (see piece 3), giving commands your real network. Nothing in `ask` sets it. |
+| `extra_writable` | empty | Folders to make writable besides the project, each with its own `--bind`. For example a cache folder a build tool insists on. Nothing in `ask` sets it. |
 
+So for this run, the config is `SandboxConfig(enabled=True, network=False, extra_writable=[])`: only the project is writable, and there's no network.
+
+**2. Two module-level helpers: host sockets and `/run`.**
+
+```python
+# agent/sandbox.py
 # Environment variables that tell programs where host sockets are.
 _HOST_SOCKET_VARS = ("DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK", "XDG_RUNTIME_DIR")
 
@@ -183,8 +203,27 @@ def _under_run(p: Path) -> bool:
     p = Path(p)
     return p == Path("/run") or Path("/run") in p.parents \
         or p == Path("/var/run") or Path("/var/run") in p.parents
+```
 
+A *socket* here is a special file that a running program listens on, so other programs can talk to it. Your desktop session's message bus (D-Bus), your SSH agent (which holds your unlocked SSH keys), and Docker all work this way. A command that can reach one of these sockets can ask the program behind it to act for you: the SSH agent to sign a login, Docker to start a container with your whole disk mounted. That's outside anything the sandbox could limit, so the sandbox hides them in two ways:
 
+- **The variables in `_HOST_SOCKET_VARS` are removed.** They're how programs *find* the sockets: `SSH_AUTH_SOCK` holds the path of the SSH agent's socket, `DBUS_SESSION_BUS_ADDRESS` the bus's, and `XDG_RUNTIME_DIR` is the folder (`/run/user/1000` here) where many such sockets live.
+- **`/run` is replaced with an empty folder** (piece 3), because that's where most of the sockets themselves are.
+
+`_under_run` answers one question: is this path inside `/run` or `/var/run`? (`/var/run` is an old name for `/run`, usually a link to it.)
+
+| Path | `_under_run` |
+|---|---|
+| `/run` | `True` |
+| `/run/user/1000` | `True` |
+| `/var/run/docker.sock` | `True` |
+| `/tmp/scratch5` | `False` |
+| `/runner` | `False`: it compares whole path parts, not text, so `/runner` isn't inside `/run` |
+
+**3. `build_bwrap_argv`: the command line, piece by piece.**
+
+```python
+# agent/sandbox.py
 def build_bwrap_argv(command: str, cwd: Path, root: Path, cfg: SandboxConfig) -> list[str]:
     """The bwrap command line that runs ``command`` with bash in ``cwd``.
 
@@ -206,8 +245,34 @@ def build_bwrap_argv(command: str, cwd: Path, root: Path, cfg: SandboxConfig) ->
         argv += ["--unsetenv", var]
     argv += ["--chdir", str(cwd), "--", "bash", "-c", command]
     return argv
+```
 
+It doesn't run anything. It returns a list of strings, which `run_shell` hands to `subprocess.Popen` in step 5. In order:
 
+1. **Refuse a writable folder under `/run`.** The sandbox puts an empty `/run` over the real one, so a project in `/run/user/1000/p` would be invisible inside, and every command would fail in a confusing way. Better to stop at once: `ValueError: /run/user/1000/p is under /run, which the sandbox hides`.
+2. **`--unshare-all`:** new namespaces for everything bubblewrap can unshare: users, processes, network, hostname, inter-process communication and control groups, on top of the private mount namespace it always creates. The later flags build what's inside them.
+3. **`--share-net`, only if `cfg.network`:** keeps your real network after all.
+4. **`--die-with-parent`, `--new-session`:** if the harness dies, the sandboxed command is killed with it, and the command gets its own terminal session, so it can't inject keystrokes into yours.
+5. **The filesystem, built in layers.** Each mount goes on top of the ones before it, like sheets of paper on a desk:
+
+```
+--ro-bind / /                          your whole filesystem, read-only
+--dev /dev, --proc /proc               fresh, minimal /dev and /proc on top
+--tmpfs /tmp, --tmpfs /run             empty, private /tmp and /run on top of the read-only ones
+--bind /tmp/scratch5 /tmp/scratch5     the project, writable, on top of the empty /tmp
+```
+
+   The order is the point. If the project were bound *before* `--tmpfs /tmp`, the empty `/tmp` would cover it, and a project under `/tmp`, like this one, would vanish.
+6. **One `--bind` per `extra_writable` folder,** on top of everything else.
+7. **`--unsetenv` for each socket variable.**
+8. **`--chdir CWD -- bash -c COMMAND`:** start in `cwd`, and run the command with bash, as lesson 2's runner did. `--` marks the end of `bwrap`'s own options, so a command starting with `-` can't be mistaken for one.
+
+Step 5 shows the exact list for this run, with a table of what each flag does. With `network=True` and one extra folder, the list would gain `--share-net` after `--unshare-all`, and `--bind /tmp/cache /tmp/cache` after the project's `--bind`.
+
+**4. `sandbox_available`: try it once.**
+
+```python
+# agent/sandbox.py
 def sandbox_available() -> bool:
     """True if bwrap is installed and can create this exact kind of sandbox here."""
     if shutil.which("bwrap") is None:
@@ -219,7 +284,20 @@ def sandbox_available() -> bool:
         return False
 ```
 
-`args.sandbox` is `None`, so `_ask` calls `sandbox_available()`. `bwrap` is on `PATH`, and the probe, a real sandbox running `true`, exits 0 (it took 7 ms when timed separately). So `use_sandbox` is `True`, no warning is printed, and the `Workspace` gets a `SandboxConfig()`: enabled, network off, nothing extra writable.
+1. **`shutil.which("bwrap")`** looks for `bwrap` on `PATH`. Not installed: `False`.
+2. **It builds a real sandbox command** with the same function and the default settings, running `true`, the shell command that does nothing and succeeds. `/tmp` stands in for the project (it exists on every Linux system and isn't under `/run`), and `/` is the working folder. The probe's command line is:
+
+```python
+['bwrap', '--unshare-all', '--die-with-parent', '--new-session',
+ '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc',
+ '--tmpfs', '/tmp', '--tmpfs', '/run', '--bind', '/tmp', '/tmp',
+ '--unsetenv', 'DBUS_SESSION_BUS_ADDRESS', '--unsetenv', 'SSH_AUTH_SOCK',
+ '--unsetenv', 'XDG_RUNTIME_DIR', '--chdir', '/', '--', 'bash', '-c', 'true']
+```
+
+3. **It runs it** and returns whether it exited with 0. `capture_output=True` keeps bubblewrap's error messages off your screen. `timeout=10` stops a hung probe from hanging `ask`. An error starting the program (`OSError`) or a timeout counts as "not available".
+
+Back in `_ask`, for this run: `args.sandbox` is `None` (neither `--sandbox` nor `--no-sandbox` was given), so `_ask` calls `sandbox_available()`. `bwrap` is on `PATH`, and the probe exits 0 (it took 7 ms when timed separately). So `use_sandbox` is `True`, no warning is printed, and the `Workspace` gets a `SandboxConfig()`: enabled, network off, nothing extra writable.
 
 **Why it's written this way:**
 
@@ -262,7 +340,9 @@ class Workspace:
 
 (`FileTracker` is lesson 4's, unchanged.) Step 4 shows `resolve` refusing a path.
 
-### 2c. The policy and the approver
+### 2c. `permissions.py`: the policy, and the approver
+
+`agent/permissions.py` (104 lines) decides, before any tool runs, whether the call may go ahead. It never runs a tool itself. Every call gets one of three answers, and the loop (step 4e) acts on it:
 
 ```python
 # agent/permissions.py
@@ -274,22 +354,51 @@ class Decision(enum.Enum):
 
 # Called with (tool name, arguments); returns "yes", "always" or "no".
 Approver = Callable[[str, dict], str]
+```
 
-# A bash command containing any of these can do more than its first word says.
-SHELL_OPERATORS = (";", "&&", "||", "|", "`", "$(", ">", "<", "\n", "&")
+- **`Decision`** is an enum: three named constants, so the code compares `decision == Decision.ALLOW` and can't misspell a string. `ALLOW` runs the call; `DENY` refuses it without asking; `ASK` hands it to a person.
+- **`Approver`** isn't a class. It's a *type alias*: a name for "any function that takes a tool name and its arguments and returns `"yes"`, `"always"` or `"no"`". `permissions.py` never asks anyone itself. Whoever builds the `Agent` passes in a function of that shape: `_ask` passes `_approve` (below), which asks in the terminal, and the tests pass functions that answer automatically.
 
-# The argument a rule's pattern is matched against, per tool. Other tools: bare rules only.
-KEY_ARGUMENT = {"bash": "command", "read_file": "path", "edit_file": "path",
-                "write_file": "path"}
+**The rules.** A rule is a string: either a bare tool name, which covers every call to that tool, or a tool name with a pattern in brackets, which covers only matching calls. This run has one, from `--allow 'bash(python3*)'`.
 
+| Rule | Covers |
+|---|---|
+| `edit_file` | every `edit_file` call |
+| `bash(python3*)` | `bash` calls whose command starts with `python3` |
+| `edit_file(src/*)` | `edit_file` calls for paths under `src/` |
+| `read_file(secrets/*)` | as a deny rule: any `read_file` under `secrets/` |
 
+The rest of the file is six pieces that turn a rule and a call into a decision.
+
+**1. `_parse`: split a rule into tool name and pattern.**
+
+```python
+# agent/permissions.py
 def _parse(rule: str) -> tuple[str, str | None]:
     """"tool" -> ("tool", None); "tool(pattern)" -> ("tool", "pattern")."""
     if rule.endswith(")") and "(" in rule:
         name, _, pattern = rule[:-1].partition("(")
         return name, pattern
     return rule, None
+```
 
+If the rule ends with `)` and has a `(`, it drops the final `)` and splits at the **first** `(`. Everything after it, brackets included, is the pattern. Otherwise the whole rule is a tool name with no pattern:
+
+| Rule | `_parse` returns |
+|---|---|
+| `"bash"` | `("bash", None)` |
+| `"bash(python3*)"` | `("bash", "python3*")` |
+| `"edit_file(src/*)"` | `("edit_file", "src/*")` |
+| `"bash(echo (hi))"` | `("bash", "echo (hi)")`: splitting at the first `(` keeps brackets inside the pattern |
+| `"foo("` | `("foo(", None)`: no closing `)`, so it's a name, which matches no tool |
+
+**2. `KEY_ARGUMENT` and `_subject`: what a pattern is compared with.**
+
+```python
+# agent/permissions.py
+# The argument a rule's pattern is matched against, per tool. Other tools: bare rules only.
+KEY_ARGUMENT = {"bash": "command", "read_file": "path", "edit_file": "path",
+                "write_file": "path"}
 
 PATH_TOOLS = {"read_file", "edit_file", "write_file"}
 
@@ -312,8 +421,36 @@ def _subject(tool: Tool, args: dict, ws: Workspace | None) -> tuple[str | None, 
     if not ws.contains(real):
         return real.as_posix(), False
     return real.relative_to(ws.root).as_posix(), True
+```
 
+A pattern like `python3*` has to be compared with *something* from the call. `KEY_ARGUMENT` says what, per tool: `bash`'s `command`, and the `path` of the three file tools. The *subject* is that argument's value. `_subject` returns it together with a second answer, `inside`: does the call stay inside the project?
 
+- **No key argument** (any other tool, such as `search`), or the argument is missing or not a string: the subject is `None`. Only a bare rule can match such a call.
+- **`bash`:** the command, exactly as written.
+- **A file tool, with a workspace:** the path is resolved the way `Workspace.resolve` does it (step 2b): joined to the root, `..` collapsed and symlinks followed. Then:
+  - inside the project: the path **relative to the root**, so every spelling of one file gives the same subject;
+  - outside: the full resolved path, and `inside` is `False`;
+  - unresolvable, for example a symlink loop: the raw value, and `inside` is `False`.
+
+Run against a workspace like this run's (`calc.py`, `notes.txt`, a `src/` folder, and a symlink `etc_link` pointing to `/etc`):
+
+| Call | Subject | Inside? |
+|---|---|---|
+| `read_file notes.txt` | `notes.txt` | yes |
+| `read_file ./notes.txt` | `notes.txt` | yes |
+| `read_file src/../calc.py` | `calc.py` | yes |
+| `read_file /tmp/scratch5/calc.py` (the absolute spelling) | `calc.py` | yes |
+| `read_file ../outside5.txt` | `/tmp/outside5.txt` | **no** |
+| `read_file etc_link/hosts` | `/etc/hosts` | **no**: the symlink is followed first |
+| `bash python3 calc.py` | `python3 calc.py` | yes |
+| `search {"pattern": "x"}` | `None` | yes |
+
+Why it matters: a deny rule `read_file(secrets/*)` would be useless if `./secrets/key` or `src/../secrets/key` slipped past it. Normalizing first means there's one spelling to match.
+
+**3. `rule_matches`: does one rule cover one call?**
+
+```python
+# agent/permissions.py
 def rule_matches(rule: str, tool: Tool, subject: str | None) -> bool:
     name, pattern = _parse(rule)
     if name != tool.name:
@@ -321,12 +458,61 @@ def rule_matches(rule: str, tool: Tool, subject: str | None) -> bool:
     if pattern is None:
         return True
     return subject is not None and fnmatchcase(subject, pattern)
+```
+
+Three tests in turn: the rule's tool name must be this tool's; a bare rule then matches at once; a pattern rule needs a subject that matches the pattern.
+
+The matching is `fnmatchcase` from Python's standard library: shell-style wildcards, where `*` is any run of characters, `?` is one character and `[...]` is one of a set. Unlike `fnmatch`, it's always case-sensitive. Two things about it are easy to miss:
+
+| Subject | Pattern | Match? | Why |
+|---|---|---|---|
+| `python3 calc.py` | `python3*` | yes | `*` matches ` calc.py`, spaces included |
+| `Python3 calc.py` | `python3*` | no | case-sensitive |
+| `src/sub/a.py` | `src/*` | **yes** | `*` crosses `/`: `src/*` covers every folder below `src`, not only files directly in it |
+| `tests/a.py` | `src/*` | no | |
+| `ls *.py` | `ls [*].py` | yes | `[*]` is a set holding only `*`, so it matches a literal star |
+| `ls a.py` | `ls [*].py` | no | |
+
+**4. `SHELL_OPERATORS` and `has_shell_operator`: is this one command, or several?**
+
+```python
+# agent/permissions.py
+# A bash command containing any of these can do more than its first word says.
+SHELL_OPERATORS = (";", "&&", "||", "|", "`", "$(", ">", "<", "\n", "&")
 
 
 def has_shell_operator(command: str) -> bool:
     return any(op in command for op in SHELL_OPERATORS)
+```
 
+It looks for any of these strings anywhere in the command, as plain text:
 
+| Operator | What it lets a command do |
+|---|---|
+| `;`, newline | run a second command after the first |
+| `&&`, `\|\|` | run a second command if the first succeeded, or failed |
+| `\|` | send the first command's output into a second |
+| `&` | run something in the background and carry on |
+| `` ` ``, `$(` | run a command and paste its output into this one |
+| `>`, `<` | write the output into a file, or read input from one |
+
+| Command | Has an operator? |
+|---|---|
+| `python3 calc.py` | no |
+| `ls -la` | no |
+| `python3 -c "print(1)"` | no: the brackets and quotes aren't operators |
+| `echo $HOME` | no: `$` alone only reads a variable |
+| `echo hi > f` | yes, `>` |
+| `pytest -q && ls` | yes, `&&` |
+| `echo $(whoami)` | yes, `$(` |
+| `echo 'a && b'` | **yes**, although the `&&` is inside quotes and does nothing |
+
+It doesn't understand shell syntax, so it errs on the side of "yes". A false "yes" costs you one question. A false "no" would let an allow rule wave through a second command.
+
+**5. `PermissionPolicy.check`: the decision, in a fixed order.**
+
+```python
+# agent/permissions.py
 class PermissionPolicy:
     def __init__(self, allow: list[str] | None = None, deny: list[str] | None = None,
                  auto_approve: bool = False):
@@ -349,7 +535,33 @@ class PermissionPolicy:
         if self.auto_approve:
             return Decision.ALLOW
         return Decision.ASK
+```
 
+The policy holds three things: a list of allow rules, a list of deny rules and an `auto_approve` switch. `list(allow or [])` copies the list it's given, so `remember` (below) can add to it without changing the caller's list.
+
+`check` works out the subject once, then asks five questions. **The first one that applies decides:**
+
+```
+ 1. Does a deny rule match?                       yes -> DENY
+ 2. Is the tool read-only?                        yes -> ALLOW
+ 3. Inside the project, not a compound command,
+    and an allow rule matches?                    yes -> ALLOW
+ 4. Is auto_approve on?                           yes -> ALLOW
+ 5. Otherwise                                         -> ASK
+```
+
+1. **Deny rules come first,** before anything can allow the call. A deny rule even blocks a read-only tool (`read_file(secrets/*)`), and a compound command (`bash(rm -rf*)` blocks `rm -rf build && ls`).
+2. **Read-only tools are allowed** without any rule. `read_file`, `list_files` and `search` are marked `read_only=True` where they're defined. They can't change anything, and the model calls them more than anything else, so this removes most of the questions. Reading outside the project is stopped elsewhere: by the tools themselves (step 4e), not by the policy.
+3. **An allow rule counts only if two things also hold.** The call must stay inside the project (`inside`), so an allow rule can never reach a file outside it. And it mustn't be a compound `bash` command, because a rule written for the first command says nothing about the second. Even a bare `bash` rule can't allow `ls && rm x`.
+4. **`auto_approve`** is a "never ask me" switch. `ask` doesn't offer it. It's there for unattended runs, where only the sandbox limits what a command can do.
+5. **Anything else is `ASK`:** a person decides.
+
+For this run's policy, `PermissionPolicy(allow=["bash(python3*)"])`, `bash python3 calc.py` is `ALLOW` (question 3), and `edit_file calc.py` is `ASK`: no rule covers it. Steps 4e to 10e go through `check` for each of the run's calls.
+
+**6. `remember`: what "always" adds.**
+
+```python
+# agent/permissions.py
     def remember(self, tool: Tool, args: dict) -> None:
         """Allow this call from now on: the exact command for bash, the whole tool otherwise."""
         if tool.name == "bash" and isinstance(args.get("command"), str):
@@ -359,6 +571,14 @@ class PermissionPolicy:
         if rule not in self.allow:
             self.allow.append(rule)
 ```
+
+When you answer "always", the loop calls `remember`, which adds an allow rule:
+
+- **For `bash`, a rule for this exact command.** The command may contain wildcard characters, which would make the rule cover more than you approved. `glob.escape` puts each one in brackets so it only matches itself: `ls *.py` becomes `ls [*].py`, and `cat a?.txt` becomes `cat a[?].txt`. The table in piece 3 shows `ls [*].py` matching `ls *.py` and not `ls a.py`.
+- **For any other tool, the bare tool name:** every later call to it is allowed.
+- **No duplicates:** the rule is added only if it isn't already there.
+
+Step 8e uses `remember`, and step 9e shows its rule at work.
 
 `PermissionPolicy(allow=["bash(python3*)"])` starts with one allow rule and no deny rules (`ask` has no `--deny` option; the lesson's tests cover deny rules). The approver is `_approve`:
 
