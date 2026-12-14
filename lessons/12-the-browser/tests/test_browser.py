@@ -189,3 +189,96 @@ def test_trace_written(site, tmp_path):
     s.open(site.url + "/")
     assert s.close() == tmp_path / "t.zip"
     assert (tmp_path / "t.zip").stat().st_size > 0
+
+
+def _redirecting_site(target: str):
+    """A site whose /go answers 302 to /go2, which answers 302 to ``target``; /go1 goes
+    straight to ``target``."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import threading
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(302)
+            self.send_header("Location", "/go2" if self.path == "/go" else target)
+            self.end_headers()
+
+        def log_message(self, *a):
+            pass
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+@pytest.mark.parametrize("start", ["/go1", "/go"])  # one hop, and two hops
+def test_redirect_to_blocked_host_is_blocked(start):
+    with Site({"/": "<p>secret side</p>"}) as other:
+        server = _redirecting_site(other.url + "/")
+        url = f"http://127.0.0.1:{server.server_port}"
+        s = BrowserSession(BrowserOptions(allow=[url + "/*"]))
+        try:
+            out = s.open(url + start)
+            assert other.hits == []
+            assert other.url + "/" in s.blocked
+            assert out.startswith("Error:") or "Blocked" in out
+        finally:
+            s.close()
+            server.shutdown()
+
+
+def test_redirect_within_allowlist_is_followed(site):
+    site.pages["/landing"] = "<html><head><title>Landed</title></head><body>ok</body></html>"
+    server = _redirecting_site(site.url + "/landing")
+    url = f"http://127.0.0.1:{server.server_port}"
+    s = BrowserSession(BrowserOptions(allow=[url + "/*", site.url + "/*"]))
+    try:
+        out = s.open(url + "/go")
+        assert "Landed" in out and s.blocked == []
+    finally:
+        s.close()
+        server.shutdown()
+
+
+def test_websocket_to_blocked_host_is_blocked(site):
+    import socket
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+    listener.settimeout(3)
+    port = listener.getsockname()[1]
+    site.pages["/ws"] = f"<script>new WebSocket('ws://127.0.0.1:{port}/');</script><p>ws</p>"
+    s = BrowserSession(BrowserOptions(allow=[site.url + "/*"]))
+    try:
+        s.open(site.url + "/ws")
+        s._page.wait_for_timeout(500)
+        with pytest.raises(socket.timeout):
+            listener.accept()
+        assert f"ws://127.0.0.1:{port}/" in s.blocked
+    finally:
+        s.close()
+        listener.close()
+
+
+def test_close_after_failed_start_does_not_raise(monkeypatch, site):
+    s = BrowserSession(BrowserOptions(allow=[site.url + "/*"]))
+    import playwright.sync_api as sync_api
+
+    class Broken:
+        def __init__(self):
+            self.stopped = False
+
+        def start(self):
+            return self
+
+        @property
+        def chromium(self):
+            raise RuntimeError("no browser here")
+
+        def stop(self):
+            self.stopped = True
+    broken = Broken()
+    monkeypatch.setattr(sync_api, "sync_playwright", lambda: broken)
+    with pytest.raises(RuntimeError):
+        s._start()
+    assert s.close() is None
+    assert broken.stopped

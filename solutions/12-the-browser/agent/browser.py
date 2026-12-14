@@ -7,6 +7,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urljoin
 
 from .tools.registry import Image
 from .urls import check_url, normalize_url, url_allowed
@@ -17,6 +18,7 @@ NAVIGATION_TIMEOUT_MS = 15_000
 STALE_REF = ("Error: ref '{ref}' is not on the current page. Refs come from the latest "
              "browser_snapshot and stop working when the page changes; take a new snapshot.")
 MARKER_ID = "__harness_marker"
+MAX_REDIRECTS = 10
 
 _REF = re.compile(r"\[ref=([^\]]+)\]")
 _BOX = re.compile(r" \[box=(-?\d+),(-?\d+),(\d+),(\d+)\]")
@@ -66,6 +68,7 @@ class BrowserSession:
         self._context.set_default_timeout(o.action_timeout_ms)
         self._context.set_default_navigation_timeout(NAVIGATION_TIMEOUT_MS)
         self._context.route("**/*", self._route)
+        self._context.route_web_socket(re.compile(".*"), self._route_web_socket)
         if o.trace_path:
             self._context.tracing.start(screenshots=True, snapshots=True)
         self._context.on("page", self._adopt)
@@ -89,27 +92,64 @@ class BrowserSession:
             self._closed = True
             return None
         self._closed = True
-        trace = self.options.trace_path
+        trace = self.options.trace_path if self._context is not None else None
         try:
             if trace:
                 Path(trace).parent.mkdir(parents=True, exist_ok=True)
                 self._context.tracing.stop(path=str(trace))
-            self._context.close()
-            self._browser.close()
+            if self._context is not None:
+                self._context.close()
+            if self._browser is not None:
+                self._browser.close()
         finally:
             self._pw.stop()
         return Path(trace) if trace else None
 
     # --- what the browser lets through -------------------------------------------------
 
+    def _block(self, url: str) -> None:
+        self.blocked.append(url)
+        self._unreported_blocked.append(url)
+
     def _route(self, route) -> None:
+        """Every HTTP request the page makes comes through here, but only the first address of
+        a redirect chain does: Chromium follows redirects without asking again. So an allowed
+        request is fetched here without following redirects, and each hop of the chain is
+        checked before the page gets the response. One hop that isn't allowed blocks the
+        whole request."""
         url = route.request.url
-        if url_allowed(url, self.options.allow):
-            route.continue_()
-        else:
-            self.blocked.append(url)
-            self._unreported_blocked.append(url)
+        if not url_allowed(url, self.options.allow):
+            self._block(url)
             route.abort("blockedbyclient")
+            return
+        try:
+            response = route.fetch(max_redirects=0)
+            hop, hop_url = response, url
+            for _ in range(MAX_REDIRECTS):
+                location = hop.headers.get("location") if 300 <= hop.status < 400 else None
+                if not location:
+                    break
+                hop_url = urljoin(hop_url, location)
+                if not url_allowed(hop_url, self.options.allow):
+                    self._block(hop_url)
+                    route.abort("blockedbyclient")
+                    return
+                keep_method = hop.status in (307, 308)
+                hop = route.fetch(url=hop_url, max_redirects=0,
+                                  **({} if keep_method else {"method": "GET", "post_data": b""}))
+        except Exception:
+            route.abort("failed")
+            return
+        route.fulfill(response=response)
+
+    def _route_web_socket(self, ws) -> None:
+        """WebSockets don't go through ``_route``. An allowed one is connected to its server;
+        any other is closed without ever reaching the network."""
+        if url_allowed(ws.url, self.options.allow):
+            ws.connect_to_server()
+        else:
+            self._block(ws.url)
+            ws.close()
 
     def _on_console(self, msg) -> None:
         if msg.type == "error" and _BLOCKED_NOISE not in msg.text:
