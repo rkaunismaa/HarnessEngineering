@@ -32,7 +32,7 @@ Checked 2026-12-14 against two pages: [Use Claude Code with Chrome](https://code
 - **Documented:** 31 tools, run by your own code in an agent loop. That's the same loop as lesson 1, and the same split as this lesson: the model decides, the harness drives the browser.
 - **Documented:** two ways of pointing. `read_page` returns the accessibility tree as text, with each element tagged (`button "Search" [ref_4]`), capped at 50,000 characters. Screenshots give viewport-pixel coordinates. `find` takes a description such as `"add to cart button"` and returns matching refs, which is close to this lesson's "by description".
 - **Documented:** the API uses **one** `left_click` tool, whose `target` is either `{"type": "ref", "ref": "ref_3"}` or `{"type": "coordinate", "x": …, "y": …}`. Refs stay valid "until that tab navigates or its DOM changes materially". For an unknown ref, the doc suggests the error `Error: ref_3 is stale or not found on the current page. Re-read the page to get fresh references.`
-- **Documented:** "a tree read of a typical page often costs fewer input tokens than a screenshot", using `filter: "interactive"` or a subtree. That contradicts this outline's guess under "Measured so far", which is why it has to be measured.
+- **Documented:** "a tree read of a typical page often costs fewer input tokens than a screenshot", using `filter: "interactive"` or a subtree. With the 27B in LM Studio, that held only for small pages and tightly scoped reads (see "Measured so far"). Image token costs differ between models, so this isn't a contradiction of the Claude figure.
 - **Documented:** several calls in one turn form a batch, run in order. At the first failure the rest are answered with `Not executed: an earlier action in this turn failed.`
 - **Documented**, from the security warning:
   - Keep a domain allowlist "enforced at the network layer and re-checked … after redirects", and block loopback and private addresses unless the task needs them.
@@ -143,7 +143,29 @@ lesson 11's `eval` runs both tasks `n` times, so the results are rates:
 ## Measured so far (2026-12-14, LM Studio, `qwen/qwen3.8-27b`, all on the 4090)
 
 - LM Studio lists the model as type `vlm`. A test image of a fake order form, containing a code word, was sent three ways: in a user message, inside the tool message, and in a user message after a text-only tool message. All three were accepted, and the model read the code word correctly each time.
-- Prompt-token cost of one image: 222 tokens at 640×360, 882 at 1280×720. So a 32K context holds roughly 35 full-size screenshots and nothing else. My estimate for a full 20,000-character text snapshot is about 5,000 tokens, which would make one screenshot cheaper than one big snapshot. That needs measuring on real pages, not assuming.
+- Prompt-token cost of one image: 222 tokens at 640×360, 882 at 1280×720. The cost depends only on the image size, not on what's in it: every 1280×720 screenshot below cost exactly 882. So a 32K context holds roughly 35 full-size screenshots and nothing else.
+- **Snapshot vs screenshot, six real pages.** Playwright 1.66 `page.aria_snapshot(mode="ai")` (with refs) against a 1280×720 JPEG screenshot. Tokens are counted by LM Studio for the 27B: the prompt tokens with the observation, minus the prompt tokens without it.
+
+  | Page | Whole snapshot | Capped at 20,000 chars | Interactive lines, whole page | Viewport only | Viewport, interactive only | Visible text | Screenshot |
+  |---|---:|---:|---:|---:|---:|---:|---:|
+  | example.com | 297 | 297 | 18 | 264 | 0 | 206 | 882 |
+  | httpbin.org form | 550 | 550 | 178 | 550 | 178 | 46 | 882 |
+  | Hacker News front page | 13,866 | 6,313 | 4,154 | 8,739 | 2,590 | 1,389 | 882 |
+  | Wikipedia: Quokka | 45,196 | 5,916 | 10,752 | 3,868 | 1,291 | 6,800 | 882 |
+  | Python docs: pathlib | 56,638 | 5,595 | 7,203 | 2,560 | 845 | 14,934 | 882 |
+  | GitHub: qwen-code repo | 26,949 | 6,406 | 5,852 | 5,793 | 1,648 | 3,410 | 882 |
+
+  Definitions:
+  - "Interactive" keeps only lines whose role is button, link, textbox, searchbox, checkbox, radio, combobox, option, menuitem, tab, slider, spinbutton or switch.
+  - "Viewport only" keeps elements whose box (from `boxes=True`) overlaps the 1280×720 viewport, with the box annotations removed.
+
+  What it shows:
+  - **Whole snapshots of real pages don't fit.** The four real pages cost 13,866 to 56,638 tokens, and two of them are bigger than the whole 32K context. A size cap or a scoped read isn't optional.
+  - **A 20,000-character cap still costs about 6,000 tokens,** about 7 screenshots, and it covers only the start of the page (20,000 of pathlib's 210,046 characters).
+  - **On the four real pages, the screenshot was the cheapest observation.** Even a viewport-only snapshot cost 3 to 10 times as much (2,560 to 8,739 tokens), and a viewport-only, interactive-only snapshot 1 to 3 times as much (845 to 2,590 tokens). A snapshot was cheaper only on the two small pages.
+  - **Cheaper isn't the same as more useful.** The screenshot shows one viewport and gives no refs, and small text may be unreadable at this size. The eval has to decide which observation works better. Token cost is one column in that comparison.
+  - **For the lesson:** the snapshot tool should default to viewport-only plus interactive elements, with a way to scroll or read one subtree. The test sites need at least one large, link-dense page. On pages as small as the httpbin form, the snapshot is always cheap, so the comparison wouldn't reflect real sites.
+  - Pages were fetched 2026-12-14; their sizes will drift. The script is `scripts/measure_observations.py`; its docstring gives the commands.
 
 ## Decisions (2026-12-14)
 
