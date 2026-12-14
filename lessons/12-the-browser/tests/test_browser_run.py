@@ -193,3 +193,31 @@ def test_eval_extra_allow_added_to_site_allowlist(tmp_path, project):
 def test_cli_eval_allow_extra():
     ev = build_parser().parse_args(["eval", "--browser-allow-extra", "*"])
     assert ev.browser_allow_extra == ["*"]
+
+
+def _prompt(tmp_path, monkeypatch, sandbox):
+    import agent.prompt as prompt
+    from agent.tools.registry import Tool, ToolRegistry
+    from agent.workspace import Workspace
+    monkeypatch.setattr(prompt, "git_summary", lambda root, sandbox: "not a git repository")
+    tools = ToolRegistry()
+    tools.register(Tool("browser_open", "Open a URL.", {"type": "object", "properties": {}},
+                        lambda: ""))
+    return prompt.build_system_prompt(Workspace(tmp_path, sandbox=sandbox), tools)
+
+
+def test_browser_rules_say_bash_cannot_reach_sites_when_sandboxed(tmp_path, monkeypatch):
+    """In the sandbox, bash has its own network, so a curl to the shop the browser shows gets
+    no answer, and models conclude the shop is down and start their own (see What we measured)."""
+    from agent.prompt import BROWSER_SANDBOX_RULE
+    from agent.sandbox import SandboxConfig
+    text = _prompt(tmp_path, monkeypatch, SandboxConfig())
+    assert BROWSER_RULES + "\n" + BROWSER_SANDBOX_RULE in text
+
+
+def test_no_sandbox_rule_when_bash_has_the_network(tmp_path, monkeypatch):
+    from agent.prompt import BROWSER_SANDBOX_RULE
+    from agent.sandbox import SandboxConfig
+    for sandbox in (None, SandboxConfig(enabled=False), SandboxConfig(network=True)):
+        text = _prompt(tmp_path, monkeypatch, sandbox)
+        assert BROWSER_RULES in text and BROWSER_SANDBOX_RULE not in text
