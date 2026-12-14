@@ -24,7 +24,7 @@ SHELL_OPERATORS = (";", "&&", "||", "|", "`", "$(", ">", "<", "\n", "&")
 
 # The argument a rule's pattern is matched against, per tool. Other tools: bare rules only.
 KEY_ARGUMENT = {"bash": "command", "read_file": "path", "edit_file": "path",
-                "write_file": "path"}
+                "write_file": "path", "browser_open": "url"}
 
 
 def _parse(rule: str) -> tuple[str, str | None]:
