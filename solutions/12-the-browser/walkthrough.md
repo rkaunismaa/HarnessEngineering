@@ -37,6 +37,8 @@ lms log stream --source model --filter input,output --json > lms.jsonl
 
 and stopping it (Ctrl+C) after the eval printed its result. Nobody typed anything during the run.
 
+**One fix came after this run was recorded.** `browser_click_at` and `browser_type_at` now handle dropdowns and replace a field's text (the lesson README's "What we measured" explains why). Their descriptions changed with them, so in the requests below those two tools still have their old descriptions: "Click at a point in the latest browser_screenshot." and "Click at a point in the latest browser_screenshot, then type the text there." The model never called either tool in this run, so nothing else on this page is affected.
+
 This page builds on the walkthroughs for lessons [1](../01-the-loop/walkthrough.md) to [11](../11-capstone/walkthrough.md). The agent is lesson 11's with a browser added, so this page concentrates on the browser and on how images travel.
 
 ## Running it yourself

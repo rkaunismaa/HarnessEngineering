@@ -75,11 +75,13 @@ def make_browser_tools(session, pointing=("ref", "role", "at"),
             "accessible name. For a dropdown (combobox), choose the option with this text.", _schema(role=_ROLE, name=_NAME, text=_STR),
             lambda role, name, text: session.type_role(role, name, text)),
         "browser_click_at": Tool(
-            "browser_click_at", "Click at a point in the latest browser_screenshot.",
+            "browser_click_at", "Click at a point in the latest browser_screenshot. Clicking "
+            "a dropdown lists its options instead of opening it.",
             _schema(x=_X, y=_Y), lambda x, y: session.click_at(x, y)),
         "browser_type_at": Tool(
-            "browser_type_at", "Click at a point in the latest browser_screenshot, then type "
-            "the text there.", _schema(x=_X, y=_Y, text=_STR),
+            "browser_type_at", "Replace the text in the field at a point in the latest "
+            "browser_screenshot. For a dropdown, choose the option with this text.",
+            _schema(x=_X, y=_Y, text=_STR),
             lambda x, y, text: session.type_at(x, y, text)),
     }
     wanted = list(ALWAYS)

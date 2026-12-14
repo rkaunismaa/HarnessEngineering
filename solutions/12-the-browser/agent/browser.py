@@ -345,21 +345,59 @@ class BrowserSession:
             return self._error(f"type into {role} '{name}'", exc)
         return self._result(f"Typed into {role} '{name}'")
 
+    def _dropdown_at(self, x: int, y: int):
+        """The <select> under the point, or None. (The marker ring has pointer-events: none,
+        so elementFromPoint looks through it.)"""
+        return self._page.evaluate_handle(
+            "([x, y]) => document.elementFromPoint(x, y)?.closest('select') ?? null",
+            [x, y]).as_element()
+
+    def _focused_field(self):
+        """The focused element if typing should replace its text (a text field, a text area,
+        an editable element), else None."""
+        return self._page.evaluate_handle(
+            """() => { const e = document.activeElement;
+                 const notText = ['checkbox', 'radio', 'button', 'submit', 'reset', 'file',
+                                  'image', 'range', 'color', 'hidden'];
+                 const text = e && (e.isContentEditable || e.tagName === 'TEXTAREA'
+                   || (e.tagName === 'INPUT' && !notText.includes(e.type)));
+                 return text ? e : null; }""").as_element()
+
     def click_at(self, x: int, y: int) -> str:
+        """A click on a dropdown doesn't open it: its open list is a separate popup that a
+        mouse click on the page can't reach, so the result lists the options instead."""
         self._start()
         self._mark(x, y)
         try:
+            dropdown = self._dropdown_at(x, y)
+            if dropdown is not None:
+                dropdown.focus()
+                options = dropdown.evaluate("e => [...e.options].map(o => o.text)")
+                return self._result(
+                    f"Clicked a dropdown at ({x}, {y}); its list isn't shown. Its options: "
+                    f"{', '.join(options)}. To choose one, call browser_type_at at this point "
+                    "with the option's text")
             self._page.mouse.click(x, y)
         except Exception as exc:
             return self._error(f"click at ({x}, {y})", exc)
         return self._result(f"Clicked at ({x}, {y})")
 
     def type_at(self, x: int, y: int, text: str) -> str:
+        """Like type_ref: replace a field's text, or choose a dropdown's option. Anything else
+        that takes typing (a canvas, a custom widget) gets the keystrokes after the click."""
         self._start()
         self._mark(x, y)
         try:
-            self._page.mouse.click(x, y)
-            self._page.keyboard.type(text)
+            dropdown = self._dropdown_at(x, y)
+            if dropdown is not None:
+                self._fill(dropdown, text)
+            else:
+                self._page.mouse.click(x, y)
+                field = self._focused_field()
+                if field is not None:
+                    self._fill(field, text)
+                else:
+                    self._page.keyboard.type(text)
         except Exception as exc:
             return self._error(f"type at ({x}, {y})", exc)
         return self._result(f"Typed at ({x}, {y})")

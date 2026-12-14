@@ -301,3 +301,56 @@ def test_type_into_dropdown_chooses_option(site):
         assert s.type_role("combobox", "Item", "Spork").startswith("Error:")
     finally:
         s.close()
+
+
+QTY = """<html><head><title>Qty</title></head><body>
+<label>Quantity <input id="qty" type="number" value="1"
+  oninput="document.title = 'Qty ' + this.value"></label>
+</body></html>"""
+
+
+def center(page, role, name):
+    box = page.get_by_role(role, name=name).bounding_box()
+    return int(box["x"] + box["width"] / 2), int(box["y"] + box["height"] / 2)
+
+
+def test_type_at_replaces_the_text(site):
+    """Typing by coordinates replaces what the field holds, like type_ref: "2" into a field
+    showing "1" gives 2, not 12."""
+    site.pages["/qty"] = QTY
+    s = BrowserSession(BrowserOptions(allow=[site.url + "/*"]))
+    try:
+        s.open(site.url + "/qty")
+        out = s.type_at(*center(s._page, "spinbutton", "Quantity"), "2")
+        assert "Qty 2" in out
+        assert s._page.locator("#qty").input_value() == "2"
+    finally:
+        s.close()
+
+
+def test_type_at_into_dropdown_chooses_option(site):
+    site.pages["/pick"] = SELECT
+    s = BrowserSession(BrowserOptions(allow=[site.url + "/*"]))
+    try:
+        s.open(site.url + "/pick")
+        x, y = center(s._page, "combobox", "Item")
+        assert "Picked stool" in s.type_at(x, y, "Camp Stool")
+        out = s.type_at(x, y, "Spork")
+        assert out.startswith("Error:") and "Trail Kettle" in out
+    finally:
+        s.close()
+
+
+def test_click_at_dropdown_lists_options(site):
+    """A dropdown's open list is a separate popup that ignores mouse clicks on the page, so
+    clicking a dropdown by coordinates doesn't open it: the result lists the options and says
+    how to choose one."""
+    site.pages["/pick"] = SELECT
+    s = BrowserSession(BrowserOptions(allow=[site.url + "/*"]))
+    try:
+        s.open(site.url + "/pick")
+        out = s.click_at(*center(s._page, "combobox", "Item"))
+        assert "Trail Kettle" in out and "Camp Stool" in out and "browser_type_at" in out
+        assert s._page.locator("#item").input_value() == "kettle"  # unchanged
+    finally:
+        s.close()
