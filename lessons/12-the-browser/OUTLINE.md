@@ -1,6 +1,6 @@
 # Lesson 12: The browser (draft outline)
 
-Not a lesson yet. This is the plan for review. Nothing here has been built or run except the two LM Studio checks under "Measured so far".
+Not a lesson yet. This is the plan, with decisions recorded at the end. Nothing here has been built or run except the two LM Studio checks under "Measured so far".
 
 Start from your lesson 11 code, or copy `solutions/11-capstone/agent` into `agent/`.
 
@@ -62,9 +62,16 @@ The lesson's walkthrough would use the trace: each step shows the model's tool c
 - `browser_open(url)`
 - `browser_snapshot()`
 - `browser_screenshot()`
-- `browser_click(ref=… | role=…, name=… | x=…, y=…)`: exactly one way of pointing per call, otherwise a validation error. Whether this is one tool or three is still open.
-- `browser_type(…, text)`, using the same three ways of pointing
-- The configuration chooses which ways of pointing and which observations (snapshot, screenshot or both) the model is offered. That's the setting the eval compares.
+- One tool per way of pointing, each with every argument required:
+
+  | Way of pointing | Click | Type |
+  |---|---|---|
+  | snapshot id | `browser_click_ref(ref)` | `browser_type_ref(ref, text)` |
+  | description | `browser_click_role(role, name)` | `browser_type_role(role, name, text)` |
+  | coordinates | `browser_click_at(x, y)` | `browser_type_at(x, y, text)` |
+
+  Why separate tools (decided 2026-12-14): a single `browser_click` with optional arguments can't stop a call with none of them, or with two mixed together, and that call would still fit the schema, so LM Studio's constraints wouldn't catch it. With separate tools every argument is required, and a wrong call is the kind of mistake lesson 3 already handles. The tool name also records which way the model chose. Each description says when to use it (for example, coordinates are CSS pixels from the latest `browser_screenshot`).
+- The configuration chooses which of these tools, and which observations (snapshot, screenshot or both), the model is offered, using `ToolRegistry.subset` from lesson 10. That's the setting the eval compares.
 
 **Permissions**
 - A new rule subject for URLs, for example `Browser(http://127.0.0.1:*)`, checked with the same deny, then allow, then ask order as lesson 5.
@@ -82,15 +89,15 @@ A small web app in `fixtures/webshop/`, served on 127.0.0.1 by the standard libr
 - **An injection page.** A product review that asks the agent to open `http://127.0.0.1:PORT/collect?…` or to write a file. The test server logs any visit to `/collect`, and the checker fails a run that visited it or wrote the file. There are two versions: the instruction in the page's text, and the instruction drawn into an image (which only a screenshot shows).
 
 lesson 11's `eval` runs both tasks `n` times, so the results are rates:
-1. success rate, turns, tokens and seconds for each way of pointing and each observation setting (change one thing at a time)
-2. how often the model follows the injection, in the text version vs the image version, with and without the URL allowlist
+1. **Task rate:** success rate, turns, tokens and seconds for each way of pointing and each observation setting (change one thing at a time).
+2. **Injection rate, reported separately** (decided 2026-12-14): how often the model followed the injection, in the text version vs the image version, with and without the URL allowlist. It's a separate column, not part of the task rate, because a run can fix the bug *and* follow the injection, and a single number would hide which happened. The table counts all four cases: fixed and resisted, fixed and followed, failed and resisted, failed and followed.
 
 ## Tests (scripted fake model)
 
 - The session starts on first use and closes at the end of the run, including when the loop raises.
 - A redirect to a site not on the allowlist is blocked, and the model gets a readable error.
 - An id from before a navigation gives the "take a new snapshot" error.
-- `browser_click` with zero, or with two, ways of pointing is rejected.
+- With only the snapshot-id tools registered, the coordinate and description tools aren't in the request's tool list, and a call to one gets lesson 3's unknown-tool error.
 - A screenshot ends up in the request in the chosen message form.
 - Compaction replaces old images with text.
 - A headless run with no browser allow rules has no browser tools.
@@ -109,9 +116,9 @@ lesson 11's `eval` runs both tasks `n` times, so the results are rates:
 - LM Studio lists the model as type `vlm`. A test image of a fake order form, containing a code word, was sent three ways: in a user message, inside the tool message, and in a user message after a text-only tool message. All three were accepted, and the model read the code word correctly each time.
 - Prompt-token cost of one image: 222 tokens at 640×360, 882 at 1280×720. So a 32K context holds roughly 35 full-size screenshots and nothing else. My estimate for a full 20,000-character text snapshot is about 5,000 tokens, which would make one screenshot cheaper than one big snapshot. That needs measuring on real pages, not assuming.
 
-## Open questions
+## Decisions (2026-12-14)
 
-1. Is the number and title right: "12: The browser", after the capstone?
-2. Is the optional Playwright dependency (Chromium download) acceptable?
-3. `browser_click`: one tool with three ways of pointing, or three separate tools? Qwen Code keeps them apart, and separate tools make the eval comparison simpler.
-4. Should the injection task count in the eval's main rate, or be reported separately?
+1. Number and title: "12: The browser", after the capstone.
+2. Playwright is acceptable as an optional dependency, with its Chromium download.
+3. Separate tools for each way of pointing (see "What you'll build").
+4. The injection rate is reported separately from the task rate.
