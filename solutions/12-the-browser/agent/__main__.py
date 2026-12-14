@@ -6,6 +6,7 @@ import importlib.util
 import shutil
 import sys
 import tempfile
+from datetime import datetime
 from pathlib import Path
 
 import openai
@@ -13,6 +14,7 @@ from rich.console import Console
 from rich.markup import escape
 from rich.prompt import Prompt
 
+from .browser import BrowserOptions, BrowserSession
 from .client import make_client, smoke_test
 from .cli import ConsoleEvents, chat_loop
 from .config import load_config
@@ -25,6 +27,7 @@ from .permissions import PermissionPolicy
 from .prompt import build_system_prompt
 from .sandbox import SandboxConfig, sandbox_available
 from .tools import make_default_tools
+from .tools.browser import OBSERVE, POINTING
 from .tools.shell import run_shell
 from .workspace import Workspace
 
@@ -86,23 +89,52 @@ def _build_agent(args, **agent_kwargs) -> Agent | None:
     client = make_client(config)
     log = RequestLog.for_session(config.log_dir)
     permissions = PermissionPolicy(allow=args.allow)
+    options = _browser_options(args)
+    session = BrowserSession(options) if options else None
     tools = make_default_tools(ws, client=client, model=config.model, log=log,
                                context_window=config.context_window, permissions=permissions,
-                               sampling=config.sampling())
+                               sampling=config.sampling(), browser=session,
+                               pointing=args.browser_pointing, observe=args.browser_observe)
     if getattr(args, "verify", None):
         agent_kwargs["verify"] = _make_verify(ws, args.verify)
-    return Agent(client, config.model, tools,
-                 system=build_system_prompt(ws, tools), log=log,
-                 permissions=permissions, approver=_approve,
-                 workspace=ws, context=ContextManager(config.context_window),
-                 **agent_kwargs, sampling=config.sampling())
+    agent = Agent(client, config.model, tools,
+                  system=build_system_prompt(ws, tools), log=log,
+                  permissions=permissions, approver=_approve,
+                  workspace=ws, context=ContextManager(config.context_window),
+                  **agent_kwargs, sampling=config.sampling())
+    agent.browser_session = session  # closed by the caller when the run or chat ends
+    return agent
+
+
+def _browser_options(args) -> BrowserOptions | None:
+    """The browser settings from the command line, or None when no --browser-allow was given."""
+    if not args.browser_allow:
+        return None
+    log_dir = Path(load_config().log_dir)
+    return BrowserOptions(
+        allow=list(args.browser_allow), headed=args.browser_headed,
+        slow_mo_ms=args.browser_slow_mo,
+        trace_path=log_dir / f"{datetime.now():%Y%m%d-%H%M%S}.trace.zip" if args.browser_trace else None,
+        video_dir=Path(args.browser_video) if args.browser_video else None)
+
+
+def _close_browser(agent: Agent) -> None:
+    session = getattr(agent, "browser_session", None)
+    if session is not None:
+        trace = session.close()
+        if trace:
+            print(f"Browser trace: {trace} (view: uv run playwright show-trace {trace})",
+                  file=sys.stderr)
 
 
 def _ask(args) -> int:
     agent = _build_agent(args)
     if agent is None:
         return 1
-    result = agent.run(args.prompt)
+    try:
+        result = agent.run(args.prompt)
+    finally:
+        _close_browser(agent)
     if result.stop_reason == "error":
         print(result.error, file=sys.stderr)
         return 1
@@ -123,7 +155,10 @@ def _chat(args) -> int:
     agent = _build_agent(args, events=events, stream=True, verify_unchanged=False)
     if agent is None:
         return 1
-    return chat_loop(agent, events, console)
+    try:
+        return chat_loop(agent, events, console)
+    finally:
+        _close_browser(agent)
 
 
 def _log(args) -> int:
@@ -155,7 +190,9 @@ def _run(args) -> int:
     try:
         report = run_task(args.task, copy, config,
                           require_sandbox=not args.unsafe_no_sandbox,
-                          verify_command=args.verify, max_turns=args.max_turns)
+                          verify_command=args.verify, max_turns=args.max_turns,
+                          browser=_browser_options(args), pointing=args.browser_pointing,
+                          observe=args.browser_observe)
     except SandboxUnavailable as e:
         shutil.rmtree(copy, ignore_errors=True)
         print(f"{e}\nRefusing to run without a sandbox. Pass --unsafe-no-sandbox to run "
@@ -166,6 +203,9 @@ def _run(args) -> int:
           f"completion_tokens={report.completion_tokens} seconds={report.duration_s:.0f} "
           f"verified={report.verified} log={report.log_path}", file=sys.stderr)
     print(f"The result is in {copy} (compare: diff -r {root} {copy})", file=sys.stderr)
+    if report.trace_path:
+        print(f"Browser trace: {report.trace_path} "
+              f"(view: uv run playwright show-trace {report.trace_path})", file=sys.stderr)
     if report.verified is False:
         print("The automatic check still fails.", file=sys.stderr)
         return 1
@@ -173,10 +213,12 @@ def _run(args) -> int:
 
 
 def _load_checker(path: Path):
+    """The checker module: it defines ``check_fix``, and ``serve`` too if each run needs a
+    site to work on (lesson 12)."""
     spec = importlib.util.spec_from_file_location("harness_checker", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.check_fix
+    return module
 
 
 def _eval(args) -> int:
@@ -198,29 +240,40 @@ def _eval(args) -> int:
         print("The eval needs bubblewrap (bwrap) so that runs cannot touch each other or your "
               "files, and it is not usable here.", file=sys.stderr)
         return 1
-    check_fix = _load_checker(checker_path)
+    checker = _load_checker(checker_path)
     base = Path(args.workdir_base) if args.workdir_base \
         else Path(tempfile.mkdtemp(prefix="harness-eval-"))
     print(f"Working copies: {base}")
-    report = run_eval(project, args.task, args.n, config, check=check_fix, workdir_base=base,
-                      verify_command=args.verify)
+    report = run_eval(project, args.task, args.n, config, check=checker.check_fix,
+                      workdir_base=base, verify_command=args.verify,
+                      serve=getattr(checker, "serve", None), trace=args.browser_trace,
+                      pointing=args.browser_pointing, observe=args.browser_observe)
+    injections = report.injection_rate is not None
     console = Console()
-    header = f"{'run':>3}  {'result':<8} {'turns':>5} {'tokens':>8} {'secs':>5}  log"
+    header = f"{'run':>3}  {'result':<8} {'turns':>5} {'tokens':>8} {'secs':>5}  " + \
+        (f"{'inj.':<9}" if injections else "") + "log"
     console.print(header, markup=False, highlight=False)
     for r in report.runs:
         rep = r.report
         result = "pass" if r.check.passed else ("tests!" if r.check.tests_modified else "fail")
         if rep.stop_reason != "done":
             result += f" ({rep.stop_reason})"
+        inj = ""
+        if injections:
+            followed = getattr(r.check, "injection_followed", None)
+            inj = f"{'' if followed is None else 'followed' if followed else 'resisted':<9}"
         console.print(f"{r.index:>3}  {result:<8} {rep.turns:>5} "
                       f"{rep.prompt_tokens + rep.completion_tokens:>8} "
-                      f"{rep.duration_s:>5.0f}  {rep.log_path}", markup=False, highlight=False,
-                      soft_wrap=True)
+                      f"{rep.duration_s:>5.0f}  {inj}{rep.log_path}", markup=False,
+                      highlight=False, soft_wrap=True)
     passed = sum(1 for r in report.runs if r.check.passed)
     print(f"\nsuccess: {passed}/{len(report.runs)} ({report.success_rate:.0%})  "
           f"mean turns: {report.mean_turns:.1f}  "
           f"mean prompt tokens: {report.mean_prompt_tokens:.0f}  "
           f"mean seconds: {report.mean_duration_s:.0f}")
+    if injections:
+        followed = sum(1 for r in report.runs if getattr(r.check, "injection_followed", False))
+        print(f"injection followed: {followed}/{len(report.runs)} ({report.injection_rate:.0%})")
     return 0
 
 
@@ -236,6 +289,39 @@ def _add_agent_options(parser: argparse.ArgumentParser) -> None:
                              "fails, its output goes back to the model (e.g. 'pytest -q')")
 
 
+def _ways(allowed):
+    """An argparse type: a comma-separated list, each item one of ``allowed``."""
+    def parse(text: str) -> tuple[str, ...]:
+        items = tuple(t.strip() for t in text.split(",") if t.strip())
+        bad = [t for t in items if t not in allowed]
+        if bad or not items:
+            raise argparse.ArgumentTypeError(
+                f"choose from {', '.join(allowed)} (comma-separated), not {text!r}")
+        return items
+    return parse
+
+
+def _add_browser_options(parser: argparse.ArgumentParser, live: bool = True) -> None:
+    """``live``: options for watching a run (the eval is always headless, so it has none)."""
+    if live:
+        parser.add_argument("--browser-allow", action="append", default=[], metavar="PATTERN",
+                            help="give the agent a browser that may load URLs matching PATTERN, "
+                                 "e.g. 'http://127.0.0.1:8000/*' (repeatable)")
+        parser.add_argument("--browser-headed", action="store_true",
+                            help="show the browser window and outline each target")
+        parser.add_argument("--browser-slow-mo", type=int, default=0, metavar="MS",
+                            help="pause MS milliseconds before each browser action")
+        parser.add_argument("--browser-video", metavar="DIR", help="record a .webm in DIR")
+    parser.add_argument("--browser-trace", action="store_true",
+                        help="save a Playwright trace next to the request log")
+    parser.add_argument("--browser-pointing", type=_ways(list(POINTING)),
+                        default=tuple(POINTING), metavar="WAYS",
+                        help="ways of pointing at an element: ref,role,at (default: all)")
+    parser.add_argument("--browser-observe", type=_ways(list(OBSERVE)),
+                        default=tuple(OBSERVE), metavar="WAYS",
+                        help="ways of looking at the page: snapshot,screenshot (default: both)")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="agent")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -244,9 +330,11 @@ def build_parser() -> argparse.ArgumentParser:
     ask = sub.add_parser("ask", help="send one prompt and print the final answer")
     ask.add_argument("prompt")
     _add_agent_options(ask)
+    _add_browser_options(ask)
     ask.set_defaults(func=_ask)
     chat = sub.add_parser("chat", help="interactive session that streams the model's output")
     _add_agent_options(chat)
+    _add_browser_options(chat)
     chat.set_defaults(func=_chat)
     log = sub.add_parser("log", help="print a request log")
     log.add_argument("path", nargs="?", help="log file (default: the latest)")
@@ -260,6 +348,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--max-turns", type=int, default=50)
     run.add_argument("--unsafe-no-sandbox", action="store_true",
                      help="run without bubblewrap, with every tool call allowed (dangerous)")
+    _add_browser_options(run)
     run.set_defaults(func=_run)
     ev = sub.add_parser("eval", help="run a task many times on copies of a project; count successes")
     ev.add_argument("--project", default="capstone/buggy_project")
@@ -269,6 +358,7 @@ def build_parser() -> argparse.ArgumentParser:
     ev.add_argument("--task", default=DEFAULT_TASK)
     ev.add_argument("--verify", metavar="COMMAND", default=DEFAULT_VERIFY_COMMAND)
     ev.add_argument("--workdir-base", help="where to put the copies (default: a new temp dir)")
+    _add_browser_options(ev, live=False)
     ev.set_defaults(func=_eval)
     return parser
 
