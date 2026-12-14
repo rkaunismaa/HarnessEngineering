@@ -65,14 +65,14 @@ def make_browser_tools(session, pointing=("ref", "role", "at"),
             "browser_snapshot.", _schema(ref=_REF), lambda ref: session.click_ref(ref)),
         "browser_type_ref": Tool(
             "browser_type_ref", "Replace the text in the field with this ref from the latest "
-            "browser_snapshot.", _schema(ref=_REF, text=_STR),
+            "browser_snapshot. For a dropdown (combobox), choose the option with this text.", _schema(ref=_REF, text=_STR),
             lambda ref, text: session.type_ref(ref, text)),
         "browser_click_role": Tool(
             "browser_click_role", "Click the element with this role and exact accessible name.",
             _schema(role=_ROLE, name=_NAME), lambda role, name: session.click_role(role, name)),
         "browser_type_role": Tool(
             "browser_type_role", "Replace the text in the field with this role and exact "
-            "accessible name.", _schema(role=_ROLE, name=_NAME, text=_STR),
+            "accessible name. For a dropdown (combobox), choose the option with this text.", _schema(role=_ROLE, name=_NAME, text=_STR),
             lambda role, name, text: session.type_role(role, name, text)),
         "browser_click_at": Tool(
             "browser_click_at", "Click at a point in the latest browser_screenshot.",

@@ -282,3 +282,22 @@ def test_close_after_failed_start_does_not_raise(monkeypatch, site):
         s._start()
     assert s.close() is None
     assert broken.stopped
+
+
+SELECT = """<html><head><title>Pick</title></head><body>
+<label>Item <select id="item" onchange="document.title = 'Picked ' + this.value">
+<option value="kettle">Trail Kettle</option><option value="stool">Camp Stool</option></select></label>
+</body></html>"""
+
+
+def test_type_into_dropdown_chooses_option(site):
+    site.pages["/pick"] = SELECT
+    s = BrowserSession(BrowserOptions(allow=[site.url + "/*"]))
+    try:
+        s.open(site.url + "/pick")
+        snap = s.snapshot("viewport")
+        assert "Picked stool" in s.type_ref(ref_for(snap, 'combobox "Item"'), "Camp Stool")
+        assert "Picked kettle" in s.type_role("combobox", "Item", "Trail Kettle")
+        assert s.type_role("combobox", "Item", "Spork").startswith("Error:")
+    finally:
+        s.close()

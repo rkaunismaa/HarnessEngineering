@@ -280,6 +280,22 @@ class BrowserSession:
         return Image(data, "image/jpeg",
                      f"screenshot of {self._page.url}, {VIEWPORT['width']}x{VIEWPORT['height']}")
 
+    def _fill(self, locator, text: str) -> None:
+        """Put ``text`` in a field. For a dropdown (<select>), ``fill`` doesn't work: choose the
+        option whose visible text (or value) is ``text`` instead, as Anthropic's form_input
+        does. An option that doesn't exist fails at once, naming the ones that do."""
+        options = locator.evaluate(
+            "e => e.tagName === 'SELECT' ? [...e.options].map(o => [o.text, o.value]) : null")
+        if options is None:
+            locator.fill(text)
+            return
+        for label, value in options:
+            if text in (label, value):
+                locator.select_option(value=value)
+                return
+        raise ValueError(f"no option '{text}' in this dropdown; its options are: "
+                         + ", ".join(label for label, _ in options))
+
     def _ref_locator(self, ref: str):
         if ref not in self._refs:
             return None
@@ -304,7 +320,7 @@ class BrowserSession:
             return STALE_REF.format(ref=ref)
         self._highlight(loc)
         try:
-            loc.fill(text)
+            self._fill(loc, text)
         except Exception as exc:
             return self._error(f"type into {ref}", exc)
         return self._result(f"Typed into {ref}")
@@ -324,7 +340,7 @@ class BrowserSession:
         loc = self._page.get_by_role(role, name=name, exact=True)
         self._highlight(loc)
         try:
-            loc.fill(text)
+            self._fill(loc, text)
         except Exception as exc:
             return self._error(f"type into {role} '{name}'", exc)
         return self._result(f"Typed into {role} '{name}'")
