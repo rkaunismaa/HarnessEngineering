@@ -20,6 +20,7 @@ Each lesson explains one problem, how Claude Code deals with it, and what to bui
   ```
 
   Without it, the sandbox tests are skipped and `python -m agent run` and `eval` refuse to start.
+- **Playwright with Chromium**, for lesson 12 only: `uv sync --group browser && uv run playwright install chromium`. Without it, the browser tests are skipped.
 
 ## Setup
 
@@ -62,6 +63,7 @@ uv run python scripts/check_solutions.py [--upto NN] # check every solution agai
 - `--impl PATH` picks the directory whose `agent` package the tests import (default: this repository, i.e. your code).
 - Tests marked `live` need a running model server and run only with `--live`.
 - Tests marked `sandbox` need a working bubblewrap and are skipped without it.
+- Tests marked `browser` need Playwright with Chromium (lesson 12) and are skipped without it.
 - Plain `uv run pytest` runs every lesson's tests against your `agent/`, so it fails until you have finished every lesson. While you work, run one lesson at a time. To check that your setup works, run `uv run pytest --impl solutions/11-capstone`, which should pass.
 - Each lesson's tests pass against that lesson's solution and every later one: a later lesson extends the agent without breaking what an earlier lesson's tests check. `scripts/check_solutions.py` verifies this for every lesson and solution.
 - `scripts/run_solution.py <solution-dir> <agent args...>` runs the CLI of a reference solution (for example `uv run python scripts/run_solution.py solutions/11-capstone eval --n 3`) without touching your `agent/`.
@@ -82,6 +84,7 @@ uv run python scripts/check_solutions.py [--upto NN] # check every solution agai
 | 9 | [Plans and checking work](lessons/09-plans-and-checking-work/README.md) | A todo tool and a verify step that checks the model's work before it stops. |
 | 10 | [Subagents](lessons/10-subagents/README.md) | A tool that runs a task in a fresh context and returns only the answer. |
 | 11 | [Capstone](lessons/11-capstone/README.md) | A headless mode and an eval that measures the agent's success rate on a planted bug. |
+| 12 | [The browser](lessons/12-the-browser/README.md) | A browser the agent drives through tools: page snapshots with refs, screenshots, three ways of pointing, a URL allowlist on every request, and an eval for prompt injection. |
 
 ## Layout
 
@@ -92,7 +95,8 @@ solutions/NN-name/     reference `agent/` package as it stands at the end of les
 testing/               the scripted fake model the tests use
 scripts/               check_solutions.py, run_solution.py, make_fixture.py
 fixtures/              practice projects for the live exercises (make_fixture.py copies them)
-capstone/              the buggy project and the hidden-test checker used by lesson 11
+capstone/              the buggy project and the hidden-test checker used by lesson 11, and the
+                       lesson 12 checkers (capstone/browser_eval)
 docs/                  the course's design notes, and extra reading such as the Qwen Code reading guide
 ```
 
