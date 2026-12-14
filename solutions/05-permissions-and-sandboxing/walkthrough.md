@@ -184,6 +184,50 @@ from pathlib import Path
 - **`subprocess`:** starts other programs. `sandbox_available` uses `subprocess.run` to start `bwrap` once as a test (piece 4), and `run_shell` uses `subprocess.Popen` to start it for real (step 5).
 - **`dataclasses`** and **`pathlib`** are for `SandboxConfig` and for paths.
 
+These are the lines where `bwrap` gets used. In `sandbox.py`, with the file's line numbers:
+
+```python
+# agent/sandbox.py
+52  def sandbox_available() -> bool:
+53      """True if bwrap is installed and can create this exact kind of sandbox here."""
+54      if shutil.which("bwrap") is None:
+55          return False
+56      probe = build_bwrap_argv("true", Path("/"), Path("/tmp"), SandboxConfig())
+57      try:
+58          return subprocess.run(probe, capture_output=True, timeout=10).returncode == 0
+59      except (OSError, subprocess.TimeoutExpired):
+60          return False
+```
+
+- **Line 54** asks whether a program called `bwrap` is on `PATH` at all. On this machine `shutil.which("bwrap")` returns `"/usr/bin/bwrap"`.
+- **Line 56** builds a complete sandbox command line that runs the do-nothing command `true`.
+- **Line 58** runs it as a program, the way a terminal would. Exit code 0 means `bwrap` could build this exact sandbox here.
+
+Piece 4 below goes through this function in detail.
+
+The real start is in `tools/shell.py`, in `run_shell`, again with the file's line numbers:
+
+```python
+# agent/tools/shell.py
+17  def run_shell(ws: Workspace, command: str, timeout: int) -> tuple[int | None, str]:
+18      """Run ``command`` with bash in the workspace root, inside bubblewrap when the
+19      workspace has an enabled sandbox. Returns (exit code, combined stdout and stderr);
+20      the exit code is None when the command timed out and was killed."""
+21      if ws.sandbox is not None and ws.sandbox.enabled:
+22          argv = build_bwrap_argv(command, ws.root, ws.root, ws.sandbox)
+23      else:
+24          argv = ["bash", "-c", command]
+25      proc = subprocess.Popen(argv, cwd=ws.root, stdin=subprocess.DEVNULL,
+26                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+27                              start_new_session=True)  # own process group, so we can kill it all
+```
+
+- **Line 22:** with a sandbox, `argv` is `bwrap`'s command line, starting `["bwrap", "--unshare-all", ...]` and ending `[..., "--", "bash", "-c", command]`.
+- **Line 24:** without a sandbox, it's just `bash -c command`, as in lesson 2.
+- **Line 25:** in either case `subprocess.Popen` starts `argv[0]` as a program and passes it the rest. So the only difference between running in the sandbox and running without it is which list `Popen` is given.
+
+Step 5 shows the rest of `run_shell`.
+
 So the sandbox is never something Python talks to. `build_bwrap_argv` returns a **list of strings**: the command line you'd type in a terminal, split into words. `subprocess` runs the first word, `bwrap`, as a program, and passes it the rest as arguments. `bwrap` sets up the sandbox, then runs `bash -c '...'` inside it, and Python reads the output, as lesson 2's runner did with `bash`.
 
 The file has four pieces, in order.
