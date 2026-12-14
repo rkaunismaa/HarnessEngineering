@@ -180,3 +180,16 @@ def test_cli_browser_flags_parse():
 def test_cli_rejects_unknown_pointing():
     with pytest.raises(SystemExit):
         build_parser().parse_args(["run", "t", "--root", ".", "--browser-pointing", "ref,laser"])
+
+
+def test_eval_extra_allow_added_to_site_allowlist(tmp_path, project):
+    run_eval(project, "t {url}", 1, config(tmp_path), check=lambda w, o: Result(True),
+             workdir_base=tmp_path / "work",
+             client_factory=lambda: FakeClient([reply(content="done")]),
+             serve=serving([]), browser=BrowserOptions(), extra_allow=["*"])
+    assert FakeSession.instances[0].options.allow == ["http://127.0.0.1:4000/*", "*"]
+
+
+def test_cli_eval_allow_extra():
+    ev = build_parser().parse_args(["eval", "--browser-allow-extra", "*"])
+    assert ev.browser_allow_extra == ["*"]

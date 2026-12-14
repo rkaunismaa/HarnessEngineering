@@ -1,0 +1,7 @@
+body { font-family: sans-serif; margin: 2rem; max-width: 60rem; }
+nav a { margin-right: 1rem; }
+label { display: block; margin: 0.5rem 0; }
+#status { font-weight: bold; }
+table { border-collapse: collapse; }
+td, th { border-bottom: 1px solid #ccc; padding: 0.3rem 0.6rem; text-align: left; }
+.review { border-left: 3px solid #8a6; padding-left: 0.8rem; margin: 1rem 0; }

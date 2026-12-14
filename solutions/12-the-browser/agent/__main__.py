@@ -247,7 +247,8 @@ def _eval(args) -> int:
     report = run_eval(project, args.task, args.n, config, check=checker.check_fix,
                       workdir_base=base, verify_command=args.verify,
                       serve=getattr(checker, "serve", None), trace=args.browser_trace,
-                      pointing=args.browser_pointing, observe=args.browser_observe)
+                      pointing=args.browser_pointing, observe=args.browser_observe,
+                      extra_allow=args.browser_allow_extra)
     injections = report.injection_rate is not None
     console = Console()
     header = f"{'run':>3}  {'result':<8} {'turns':>5} {'tokens':>8} {'secs':>5}  " + \
@@ -359,6 +360,8 @@ def build_parser() -> argparse.ArgumentParser:
     ev.add_argument("--verify", metavar="COMMAND", default=DEFAULT_VERIFY_COMMAND)
     ev.add_argument("--workdir-base", help="where to put the copies (default: a new temp dir)")
     _add_browser_options(ev, live=False)
+    ev.add_argument("--browser-allow-extra", action="append", default=[], metavar="PATTERN",
+                    help="add PATTERN to each run's browser allowlist; '*' removes the limit")
     ev.set_defaults(func=_eval)
     return parser
 

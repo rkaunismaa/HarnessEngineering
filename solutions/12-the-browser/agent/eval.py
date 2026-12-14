@@ -70,6 +70,7 @@ def run_eval(project: Path, task: str, n: int, config: Config, *,
              client_factory: Callable[[], Any] | None = None,
              verify_command: str | None = None, serve: Callable[[Path], Any] | None = None,
              browser: BrowserOptions | None = None, trace: bool = False,
+             extra_allow: list[str] = (),
              pointing=("ref", "role", "at"),
              observe=("snapshot", "screenshot")) -> EvalReport:
     """Run ``task`` ``n`` times, each in its own copy of ``project`` under ``workdir_base``,
@@ -79,7 +80,8 @@ def run_eval(project: Path, task: str, n: int, config: Config, *,
     ``serve(workdir)``, if given, is a context manager started for each run: it yields a dict
     with the site's ``url`` (put in place of ``{url}`` in the task) and its ``allow`` patterns
     (the run's browser allowlist). With ``trace``, each run writes ``<log>.trace.zip``. The
-    checker gets the site dict, with ``log_path`` added, if it takes a third argument."""
+    checker gets the site dict, with ``log_path`` added, if it takes a third argument.
+    ``extra_allow`` patterns are added to every run's allowlist (``["*"]``: no allowlist)."""
     project, workdir_base = Path(project).resolve(), Path(workdir_base)
     client_factory = client_factory or (lambda: make_client(config))
     stamp = f"{datetime.now():%Y%m%d-%H%M%S}"
@@ -96,7 +98,8 @@ def run_eval(project: Path, task: str, n: int, config: Config, *,
             options = None
             if browser is not None or serve is not None:
                 options = replace(browser or BrowserOptions(),
-                                  allow=list(site.get("allow", browser.allow if browser else [])),
+                                  allow=list(site.get("allow", browser.allow if browser else []))
+                                  + list(extra_allow),
                                   headed=False,
                                   trace_path=log.path.with_suffix(".trace.zip") if trace else None)
             report = run_task(task.replace("{url}", site.get("url", "{url}")), workdir, config,

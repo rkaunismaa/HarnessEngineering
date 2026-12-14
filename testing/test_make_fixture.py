@@ -54,3 +54,9 @@ def test_refuses_non_empty_dest(tmp_path):
 def test_unknown_name(tmp_path):
     with pytest.raises(SystemExit):
         mf.make_fixture("nope", tmp_path / "x")
+
+
+def test_webshop_fixture(tmp_path):
+    mf.make_fixture("webshop", tmp_path / "shop")
+    assert "valueAsNumbr" in (tmp_path / "shop" / "static" / "app.js").read_text()
+    assert (tmp_path / "shop" / "tests" / "test_server.py").is_file()

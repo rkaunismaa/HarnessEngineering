@@ -18,7 +18,7 @@ browser = [
 
 [tool.pytest.ini_options]
 addopts = "--import-mode=importlib --ignore=capstone/eval/hidden_tests"
-testpaths = ["lessons", "testing", "capstone/eval"]
+testpaths = ["lessons", "testing", "capstone/eval", "capstone/browser_eval"]
 pythonpath = ["."]
 markers = [
     "live: needs a running model server; run with --live",

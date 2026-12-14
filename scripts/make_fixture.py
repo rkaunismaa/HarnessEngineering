@@ -9,6 +9,7 @@ directory): the agent edits its copy, never the originals in fixtures/.
   nums      nums.txt, nums2.txt, nums3.txt, nums4.txt: 300 numbered lines each        lessons 7-8
   six-bugs  utils.py with six buggy functions and test_utils.py with 8 tests          lesson 9
   pattern   8 modules of 25 functions; one function breaks the pattern                lesson 10
+  webshop   a small shop site (server.py, static/) whose order form is broken          lesson 12
 """
 from __future__ import annotations
 
@@ -50,7 +51,7 @@ def _pattern(dest: Path) -> None:
 
 
 GENERATED = {"nums": _nums, "pattern": _pattern}
-COPIED = ("scratch", "six-bugs")
+COPIED = ("scratch", "six-bugs", "webshop")
 
 
 def make_fixture(name: str, dest: Path) -> None:
