@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, Iterable
 
 
@@ -18,12 +18,28 @@ def truncate(text: str, limit: int = MAX_TOOL_OUTPUT) -> str:
     return f"{text[:half]}\n[... {removed} characters truncated ...]\n{text[len(text) - half:]}"
 
 
+@dataclass(frozen=True)
+class Image:
+    """An image a tool returns, such as a screenshot. ``note`` describes it in a few words; it
+    stays in the history after the image itself has been trimmed away."""
+    data: bytes
+    mime: str
+    note: str
+
+
+@dataclass
+class ToolOutput:
+    """What a tool returns when it has images as well as text. Plain tools return a str."""
+    text: str
+    images: list[Image] = field(default_factory=list)
+
+
 @dataclass
 class Tool:
     name: str
     description: str
     parameters: dict  # JSON schema
-    fn: Callable[..., str]
+    fn: Callable[..., "str | ToolOutput"]
     read_only: bool = False
 
 
@@ -59,9 +75,16 @@ class ToolRegistry:
     def dispatch(self, name: str, raw_arguments: str) -> str:
         """Run a tool call and return text for the model. Never raises: every problem
         becomes an ``Error: ...`` string the model can read and react to."""
-        return truncate(self._dispatch(name, raw_arguments))
+        return self.dispatch_output(name, raw_arguments).text
 
-    def _dispatch(self, name: str, raw_arguments: str) -> str:
+    def dispatch_output(self, name: str, raw_arguments: str) -> ToolOutput:
+        """Like ``dispatch``, but keeps any images the tool returned."""
+        result = self._dispatch(name, raw_arguments)
+        if isinstance(result, ToolOutput):
+            return ToolOutput(truncate(result.text), list(result.images))
+        return ToolOutput(truncate(str(result)))
+
+    def _dispatch(self, name: str, raw_arguments: str) -> "str | ToolOutput":
         tool = self.get(name)
         if tool is None:
             return (f"Error: unknown tool '{name}'. "
@@ -77,7 +100,8 @@ class ToolRegistry:
         if errors:
             return "Error: " + "; ".join(errors)
         try:
-            return str(tool.fn(**args))
+            result = tool.fn(**args)
+            return result if isinstance(result, ToolOutput) else str(result)
         except Exception as exc:
             return f"Error: {type(exc).__name__}: {exc}"
 

@@ -1,6 +1,7 @@
 """The agent loop: ask the model, run the tools it requests, repeat."""
 from __future__ import annotations
 
+import base64
 import json
 import time
 from dataclasses import dataclass
@@ -18,7 +19,7 @@ from .log import RequestLog
 from .messages import Usage, message_to_dict
 from .permissions import Approver, Decision, PermissionPolicy
 from .stream import accumulate
-from .tools.registry import ToolRegistry, truncate, validate_args
+from .tools.registry import Image, ToolOutput, ToolRegistry, truncate, validate_args
 from .workspace import Workspace
 
 
@@ -30,6 +31,20 @@ DENIED_BY_USER = "Error: the user denied this tool call."
 NO_APPROVER = "Error: this call needs approval but no approver is available."
 INTERRUPTED = "Error: interrupted by the user."
 CHECK_FAILED = "[Automatic check failed]\n{output}\nFix the problem, then finish."
+IMAGES_INTRO = "Images returned by the tool calls above, in order:"
+
+
+def images_message(images: list[Image]) -> dict:
+    """One user message carrying the images a turn's tool calls returned. Images go in a
+    user message, not in the tool messages, because not every server accepts images there.
+    The text part lists each image's note, so the history still says what they showed after
+    the images themselves have been trimmed."""
+    notes = "\n".join(f"{i}. {img.note}" for i, img in enumerate(images, 1))
+    parts: list[dict] = [{"type": "text", "text": f"{IMAGES_INTRO}\n{notes}"}]
+    for img in images:
+        data = base64.b64encode(img.data).decode()
+        parts.append({"type": "image_url", "image_url": {"url": f"data:{img.mime};base64,{data}"}})
+    return {"role": "user", "content": parts}
 
 
 @dataclass
@@ -106,9 +121,14 @@ class Agent:
                     self.messages.append({"role": "user",
                                           "content": CHECK_FAILED.format(output=truncate(output))})
                     continue
+                images: list[Image] = []
                 for tc in tool_calls:
+                    output = self._run_tool_call(tc)
                     self.messages.append({"role": "tool", "tool_call_id": tc.id,
-                                          "content": self._run_tool_call(tc)})
+                                          "content": output.text})
+                    images += output.images
+                if images:
+                    self.messages.append(images_message(images))
             else:
                 return TurnResult("", "max_turns", turns, usage, verified=verified)
             return TurnResult(message["content"] or "", "done", turns, usage, verified=verified)
@@ -225,15 +245,15 @@ class Agent:
                                      "finish_reason": finish}, time.monotonic() - start)
         return message, usage
 
-    def _run_tool_call(self, tool_call) -> str:
-        """Run one tool call, telling the events about it, and return the result text."""
+    def _run_tool_call(self, tool_call) -> ToolOutput:
+        """Run one tool call, telling the events about it, and return its result."""
         fn = tool_call.function
         self.events.on_tool_call(fn.name, fn.arguments)
         result = self._execute_tool_call(tool_call)
-        self.events.on_tool_result(fn.name, result)
+        self.events.on_tool_result(fn.name, result.text)
         return result
 
-    def _execute_tool_call(self, tool_call) -> str:
+    def _execute_tool_call(self, tool_call) -> ToolOutput:
         """A call identical to the previous ``LOOP_THRESHOLD - 1`` calls is refused instead of
         executed."""
         fn = tool_call.function
@@ -241,14 +261,14 @@ class Agent:
         self._repeats = self._repeats + 1 if key == self._last_call else 1
         self._last_call = key
         if self._repeats >= LOOP_THRESHOLD:
-            return LOOP_MESSAGE
+            return ToolOutput(LOOP_MESSAGE)
         refusal = self._permission_refusal(fn.name, fn.arguments)
         if refusal:
-            return refusal
+            return ToolOutput(refusal)
         tool = self.tools.get(fn.name)
         if tool is not None and not tool.read_only:
             self._acted = True
-        return self.tools.dispatch(fn.name, fn.arguments)
+        return self.tools.dispatch_output(fn.name, fn.arguments)
 
     def _permission_refusal(self, name: str, raw_arguments: str) -> str | None:
         """None if the call may run; otherwise the error result to send instead. Calls that

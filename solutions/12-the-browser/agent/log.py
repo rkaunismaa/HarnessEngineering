@@ -1,6 +1,8 @@
 """The request log: one JSON line per model request."""
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 from datetime import datetime
 from pathlib import Path
@@ -22,10 +24,33 @@ class RequestLog:
 
     def record(self, request: dict, response: dict, duration_s: float) -> None:
         entry = {"ts": datetime.now().isoformat(), "agent": self.agent,
-                 "duration_s": round(duration_s, 3), "request": request, "response": response}
+                 "duration_s": round(duration_s, 3), "request": self._save_images(request),
+                 "response": response}
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open("a") as f:
             f.write(json.dumps(entry, default=str) + "\n")
+
+
+    def _save_images(self, value):
+        """A copy of ``value`` in which each base64 image URL is replaced by
+        ``image:<log name>.images/<hash>.<ext>``, with the image written to that file once.
+        Every request repeats the whole history, so logging the base64 itself would store
+        each screenshot again in every later line."""
+        if isinstance(value, dict):
+            return {k: self._save_images(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [self._save_images(v) for v in value]
+        if isinstance(value, str) and value.startswith("data:image/") and ";base64," in value:
+            header, data = value.split(",", 1)
+            raw = base64.b64decode(data)
+            ext = header[len("data:image/"):].split(";")[0].replace("jpeg", "jpg")
+            folder = self.path.parent / f"{self.path.name}.images"
+            target = folder / f"{hashlib.sha256(raw).hexdigest()[:16]}.{ext}"
+            if not target.exists():
+                folder.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(raw)
+            return f"image:{folder.name}/{target.name}"
+        return value
 
 
 def read_log(path: Path) -> list[dict]:

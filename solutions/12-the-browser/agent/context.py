@@ -16,6 +16,14 @@ SUMMARY_PROMPT = (
     "names, commands and error messages that matter. Reply with the summary only.")
 MAX_TRANSCRIPT_CHARS = 60_000  # keep the summary request itself well inside the window
 MAX_MESSAGE_CHARS = 2_000
+# What one image is counted as before the server reports exact usage. A 1280x720 screenshot
+# cost the 27B 882 prompt tokens (lessons/12-the-browser/OUTLINE.md); round up.
+IMAGE_TOKEN_ESTIMATE = 1000
+OLD_IMAGE = "[old image removed]"
+
+
+def _is_image(part) -> bool:
+    return isinstance(part, dict) and part.get("type") == "image_url"
 
 
 def error_text(exc) -> str:
@@ -41,14 +49,25 @@ def is_context_overflow(exc) -> bool:
 
 
 def estimate_tokens(messages: list[dict]) -> int:
-    """A rough count: about four characters per token. ``usage`` from the server is exact."""
-    return math.ceil(len(json.dumps(messages)) / 4)
+    """A rough count: about four characters per token, and ``IMAGE_TOKEN_ESTIMATE`` per image
+    (counting an image's base64 text would make one screenshot look like 25,000 tokens).
+    ``usage`` from the server is exact."""
+    images = 0
+    stripped = []
+    for msg in messages:
+        content = msg.get("content")
+        if isinstance(content, list):
+            images += sum(_is_image(p) for p in content)
+            msg = {**msg, "content": [p for p in content if not _is_image(p)]}
+        stripped.append(msg)
+    return math.ceil(len(json.dumps(stripped)) / 4) + images * IMAGE_TOKEN_ESTIMATE
 
 
 def trim_old_tool_results(messages: list[dict], keep_recent: int = 6,
                           min_chars: int = 500) -> list[dict]:
     """A new list in which long tool results older than the last ``keep_recent`` messages are
-    replaced by a one-line note. The input list and its messages are not modified. Results
+    replaced by a one-line note, and so are images in older messages (their text, which lists
+    what each image was, stays). The input list and its messages are not modified. Results
     after the last assistant message are always kept: the model hasn't seen them yet."""
     last_reply = max((i for i, m in enumerate(messages) if m.get("role") == "assistant"),
                      default=0)
@@ -59,6 +78,9 @@ def trim_old_tool_results(messages: list[dict], keep_recent: int = 6,
         if (i < cutoff and msg.get("role") == "tool" and isinstance(content, str)
                 and len(content) > min_chars):
             msg = {**msg, "content": f"[old tool result removed: {len(content)} characters]"}
+        elif i < cutoff and isinstance(content, list) and any(_is_image(p) for p in content):
+            msg = {**msg, "content": [{"type": "text", "text": OLD_IMAGE} if _is_image(p) else p
+                                      for p in content]}
         out.append(msg)
     return out
 
@@ -88,7 +110,8 @@ def _transcript(messages: list[dict]) -> str:
     for msg in messages:
         text = msg.get("content") or ""
         if isinstance(text, list):
-            text = json.dumps(text)
+            text = "\n".join("[image]" if _is_image(p) else str(p.get("text", ""))
+                              for p in text)
         for tc in msg.get("tool_calls") or []:
             fn = tc["function"]
             text += f"\n[called {fn['name']}({fn['arguments']})]"
@@ -121,7 +144,12 @@ def compact(messages: list[dict], client, model: str, keep_recent: int = 6,
     text = (completion.choices[0].message.content or "").strip()
     tail = list(messages[i:])
     if tail and tail[0].get("role") == "user":
-        tail[0] = {**tail[0], "content": f"{SUMMARY_PREFIX}{text}\n\n{tail[0]['content']}"}
+        content = tail[0]["content"]
+        if isinstance(content, list):  # an images message: the summary goes in front of its parts
+            content = [{"type": "text", "text": f"{SUMMARY_PREFIX}{text}"}] + content
+        else:
+            content = f"{SUMMARY_PREFIX}{text}\n\n{content}"
+        tail[0] = {**tail[0], "content": content}
         return head + tail
     return head + [{"role": "user", "content": SUMMARY_PREFIX + text}] + tail
 
