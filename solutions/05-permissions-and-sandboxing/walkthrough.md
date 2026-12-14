@@ -170,6 +170,22 @@ def _ask(args) -> int:
 
 **What bubblewrap is.** `bwrap` is a small Linux program that starts a command in a set of fresh *namespaces*. A namespace is the kernel's way of giving a process its own private copy of something: its own list of mounted filesystems, its own network, its own process numbers. Inside, the command sees only what `bwrap` set up for it, in the order given on its command line: "mount this folder here, read-only", "put an empty folder there", "remove this environment variable". `bwrap` doesn't need root: it uses *user namespaces*, which ordinary users can create on most Linux systems. Nothing about the sandbox is stored anywhere. It's built from scratch for each command and disappears when the command ends.
 
+**Why there's no `import` for it.** `bwrap` isn't a Python library: it's a separate program installed on the system, like `ls` or `git`. On this machine it's `/usr/bin/bwrap`, bubblewrap 0.6.1, from the Ubuntu package `bubblewrap`. Python uses a program like this by *running* it, and that's what two of the file's imports are for:
+
+```python
+# agent/sandbox.py
+import shutil
+import subprocess
+from dataclasses import dataclass, field
+from pathlib import Path
+```
+
+- **`shutil`:** `shutil.which("bwrap")` searches your `PATH` for a program called `bwrap` and returns where it is, or `None` if it isn't installed (piece 4).
+- **`subprocess`:** starts other programs. `sandbox_available` uses `subprocess.run` to start `bwrap` once as a test (piece 4), and `run_shell` uses `subprocess.Popen` to start it for real (step 5).
+- **`dataclasses`** and **`pathlib`** are for `SandboxConfig` and for paths.
+
+So the sandbox is never something Python talks to. `build_bwrap_argv` returns a **list of strings**: the command line you'd type in a terminal, split into words. `subprocess` runs the first word, `bwrap`, as a program, and passes it the rest as arguments. `bwrap` sets up the sandbox, then runs `bash -c '...'` inside it, and Python reads the output, as lesson 2's runner did with `bash`.
+
 The file has four pieces, in order.
 
 **1. `SandboxConfig`: the three settings.**
