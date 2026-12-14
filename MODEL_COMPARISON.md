@@ -4,6 +4,8 @@ Measured on 2026-12-05 with lesson 11's `eval`, on this repository's capstone ta
 
 **Short answer:** with Qwen4 loaded entirely onto the RTX 4090, it's the better model on this machine. Both models fixed the bug in all 10 runs, and Qwen4 took about half as long. Two more sets of ten Qwen4 runs, loaded from the LM Studio app with its settings saved, gave the same result: 30 of 30 passed, at 7 to 8 seconds a run. It wrote tokens about twice as fast: 162 a second, against the 27B's 82. Neither used clearly fewer tokens. Splitting Qwen4 across the 4090 and the RTX 2070 SUPER also passed 10 of 10, but was about 30% slower than the 4090 alone. What the split does buy is room: it held a 262,144-token context, against about 60,000 on the 4090 alone. On five harder tasks (see "Harder tasks"), Qwen4 passed 43 of 50 runs and the 27B 39 of 50. That's too close to be sure overall, but Qwen4 never failed the two tasks with a hidden second bug, which the 27B failed 5 times in 20. The course stays on the 27B, because every walkthrough was recorded with it, not because Qwen4 is worse.
 
+For the 27B in LM Studio against the same model in Ollama, see [`SERVER_COMPARISON.md`](SERVER_COMPARISON.md).
+
 **Load Qwen4 with GPU offload at the maximum.** LM Studio's automatic setting kept part of it in system memory, which made it six times slower and led to the opposite conclusion. See "The first attempt" below.
 
 ## Results

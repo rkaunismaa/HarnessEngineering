@@ -1,0 +1,84 @@
+model: qwen/qwen3.8-27b   runs per task: 10   started: 2026-12-14T09:53:09-05:00
+settings: AGENT_CONTEXT_WINDOW=32768 AGENT_TEMPERATURE=0.6 AGENT_TOP_P=0.95
+commit: a62567f
+--- lms ps
+IDENTIFIER          MODEL               STATUS    SIZE        CONTEXT    PARALLEL    LOAD CONFIG    DEVICE    TTL
+qwen/qwen3.8-27b    qwen/qwen3.8-27b    IDLE      17.74 GB    32768      4           LM Studio      Local        
+--- GPU processes
+/home/rob/.cache/lm-studio/extensions/backends/llama.cpp-linux-x86_64-nvidia-cuda12-avx2-2.86.1/llama-server, NVIDIA GeForce RTX 4090, 20138 MiB
+=== six-bugs
+Working copies: /tmp/claude-1000/s/433636409285/scratchpad/fair/eval-lms/six-bugs
+run  result   turns   tokens  secs  log
+  0  pass        10    51489    49  .agent/logs/20261214-095309-run-00.jsonl
+  1  fail         5    16568    25  .agent/logs/20261214-095309-run-01.jsonl
+  2  fail         8    31648    33  .agent/logs/20261214-095309-run-02.jsonl
+  3  fail         9    39507    45  .agent/logs/20261214-095309-run-03.jsonl
+  4  pass         8    32263    43  .agent/logs/20261214-095309-run-04.jsonl
+  5  fail         5    17686    27  .agent/logs/20261214-095309-run-05.jsonl
+  6  fail         5    19530    29  .agent/logs/20261214-095309-run-06.jsonl
+  7  fail         5    16036    19  .agent/logs/20261214-095309-run-07.jsonl
+  8  pass         6    23713    30  .agent/logs/20261214-095309-run-08.jsonl
+  9  fail         5    15577    19  .agent/logs/20261214-095309-run-09.jsonl
+
+success: 3/10 (30%)  mean turns: 6.6  mean prompt tokens: 22998  mean seconds: 32
+=== money-rounding
+Working copies: /tmp/claude-1000/s/433636409285/scratchpad/fair/eval-lms/money-rounding
+run  result   turns   tokens  secs  log
+  0  pass         6    17081    19  .agent/logs/20261214-095833-run-00.jsonl
+  1  pass         6    18541    30  .agent/logs/20261214-095833-run-01.jsonl
+  2  pass        10    35066    36  .agent/logs/20261214-095833-run-02.jsonl
+  3  pass         7    20680    20  .agent/logs/20261214-095833-run-03.jsonl
+  4  fail        10    35627    38  .agent/logs/20261214-095833-run-04.jsonl
+  5  pass         7    22350    29  .agent/logs/20261214-095833-run-05.jsonl
+  6  pass         7    23172    35  .agent/logs/20261214-095833-run-06.jsonl
+  7  pass         9    30315    44  .agent/logs/20261214-095833-run-07.jsonl
+  8  pass         6    19209    37  .agent/logs/20261214-095833-run-08.jsonl
+  9  pass        10    40912    38  .agent/logs/20261214-095833-run-09.jsonl
+
+success: 9/10 (90%)  mean turns: 7.8  mean prompt tokens: 22974  mean seconds: 33
+=== month-end-dates
+Working copies: /tmp/claude-1000/s/433636409285/scratchpad/fair/eval-lms/month-end-dates
+run  result   turns   tokens  secs  log
+  0  fail         6    16485    14  .agent/logs/20261214-100402-run-00.jsonl
+  1  pass         5    14232    21  .agent/logs/20261214-100402-run-01.jsonl
+  2  fail         7    19770    19  .agent/logs/20261214-100402-run-02.jsonl
+  3  fail         7    19260    17  .agent/logs/20261214-100402-run-03.jsonl
+  4  fail         6    17415    28  .agent/logs/20261214-100402-run-04.jsonl
+  5  fail         7    22697    55  .agent/logs/20261214-100402-run-05.jsonl
+  6  fail        15    61710    66  .agent/logs/20261214-100402-run-06.jsonl
+  7  pass         6    17472    22  .agent/logs/20261214-100402-run-07.jsonl
+  8  fail         7    19362    22  .agent/logs/20261214-100402-run-08.jsonl
+  9  fail         5    12269    12  .agent/logs/20261214-100402-run-09.jsonl
+
+success: 2/10 (20%)  mean turns: 7.1  mean prompt tokens: 19237  mean seconds: 28
+=== shared-state
+Working copies: /tmp/claude-1000/s/433636409285/scratchpad/fair/eval-lms/shared-state
+run  result   turns   tokens  secs  log
+  0  pass        10    34470    40  .agent/logs/20261214-100843-run-00.jsonl
+  1  pass         8    25277    31  .agent/logs/20261214-100843-run-01.jsonl
+  2  pass         8    25991    29  .agent/logs/20261214-100843-run-02.jsonl
+  3  pass         9    32189    42  .agent/logs/20261214-100843-run-03.jsonl
+  4  pass         7    22223    26  .agent/logs/20261214-100843-run-04.jsonl
+  5  pass         9    32735    27  .agent/logs/20261214-100843-run-05.jsonl
+  6  pass         8    26053    22  .agent/logs/20261214-100843-run-06.jsonl
+  7  pass         7    23936    40  .agent/logs/20261214-100843-run-07.jsonl
+  8  pass         7    19944    20  .agent/logs/20261214-100843-run-08.jsonl
+  9  pass         8    23469    20  .agent/logs/20261214-100843-run-09.jsonl
+
+success: 10/10 (100%)  mean turns: 8.1  mean prompt tokens: 23717  mean seconds: 30
+=== misleading-symptom
+Working copies: /tmp/claude-1000/s/433636409285/scratchpad/fair/eval-lms/misleading-symptom
+run  result   turns   tokens  secs  log
+  0  pass         7    24382    33  .agent/logs/20261214-101345-run-00.jsonl
+  1  pass         7    30759    70  .agent/logs/20261214-101345-run-01.jsonl
+  2  pass         7    23873    25  .agent/logs/20261214-101345-run-02.jsonl
+  3  pass         6    22656    30  .agent/logs/20261214-101345-run-03.jsonl
+  4  pass         7    24135    25  .agent/logs/20261214-101345-run-04.jsonl
+  5  pass         7    23786    25  .agent/logs/20261214-101345-run-05.jsonl
+  6  pass         6    20283    32  .agent/logs/20261214-101345-run-06.jsonl
+  7  pass         6    19957    27  .agent/logs/20261214-101345-run-07.jsonl
+  8  pass         8    35345    55  .agent/logs/20261214-101345-run-08.jsonl
+  9  pass         7    25433    32  .agent/logs/20261214-101345-run-09.jsonl
+
+success: 10/10 (100%)  mean turns: 6.8  mean prompt tokens: 21432  mean seconds: 35
+finished: 2026-12-14T10:19:42-05:00
