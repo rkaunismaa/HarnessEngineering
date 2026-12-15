@@ -61,24 +61,24 @@ To watch the browser while it works, use `ask` with `--browser-headed --browser-
 
 ## The code at a glance
 
-Twenty-six files, about 3,000 lines. Three are new and ten changed:
+Twenty-six files, about 3,100 lines. Three are new and ten changed:
 
 | File | Lines | What's in it | Changed since lesson 11? | Used in step |
 |---|---|---|---|---|
-| `agent/browser.py` | 377 | `BrowserOptions`, `BrowserSession`: Chromium, the allowlist, every browser action | **new** | 3 to 13 |
-| `agent/tools/browser.py` | 90 | `make_browser_tools`: the tool definitions | **new** | 3, 6 |
+| `agent/browser.py` | 415 | `BrowserOptions`, `BrowserSession`: Chromium, the allowlist, every browser action | **new** | 3 to 13 |
+| `agent/tools/browser.py` | 92 | `make_browser_tools`: the tool definitions | **new** | 3, 6 |
 | `agent/urls.py` | 36 | `normalize_url`, `check_url`, `url_allowed` | **new** | 4 |
 | `agent/tools/registry.py` | 153 | `Image`, `ToolOutput`, `dispatch_output` | **yes** | 6 |
 | `agent/loop.py` | 300 | `images_message`; tool results can carry images | **yes** | 6, 12 |
 | `agent/log.py` | 86 | images saved to files, not repeated in every log line | **yes** | 6 |
 | `agent/context.py` | 190 | images counted and trimmed | **yes** | "What didn't happen" |
-| `agent/prompt.py` | 94 | `BROWSER_RULES` | **yes** | 3 |
+| `agent/prompt.py` | 102 | `BROWSER_RULES` | **yes** | 3 |
 | `agent/tools/__init__.py` | 49 | browser tools added when there's an allowlist | **yes** | 3 |
 | `agent/headless.py` | 91 | `run_task` creates and closes the browser | **yes** | 3, 13 |
 | `agent/eval.py` | 111 | `serve`, `{url}`, the trace, `injection_rate` | **yes** | 2, 15 |
 | `agent/__main__.py` | 375 | the `--browser-*` options; the `inj.` column | **yes** | 1, 15 |
 | `agent/permissions.py` | 104 | `browser_open` rules match on the URL | **yes** | 4 |
-| everything else | 969 | lesson 11's agent | no | |
+| everything else | 980 | lesson 11's agent | no | |
 | `capstone/browser_eval/shop_site.py` | 62 | `serve_shop`: the shop and the attacker | provided | 2 |
 | `capstone/browser_eval/reviews.py` | 55 | `check_fix`: the checker | provided | 14 |
 | `capstone/browser_eval/reviews_image.py` | 10 | which version of the page to serve | provided | 1 |

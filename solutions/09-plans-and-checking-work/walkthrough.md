@@ -79,7 +79,7 @@ Then:
 
 ## The code at a glance
 
-Nineteen files, about 1,890 lines, plus an `agent/__init__.py` that holds only a docstring.
+Nineteen files, about 1,910 lines, plus an `agent/__init__.py` that holds only a docstring.
 
 | File | Lines | What's in it | Changed since lesson 8? | Used in step |
 |---|---|---|---|---|

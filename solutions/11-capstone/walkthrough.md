@@ -59,7 +59,7 @@ That's useful for `eval`: its runs are meant to differ.
 
 ## The code at a glance
 
-Twenty-two files, about 2,250 lines, plus an `agent/__init__.py` that holds only a docstring.
+Twenty-two files, about 2,270 lines, plus an `agent/__init__.py` that holds only a docstring.
 
 | File | Lines | What's in it | Changed since lesson 10? | Used in step |
 |---|---|---|---|---|

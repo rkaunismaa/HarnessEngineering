@@ -9,7 +9,7 @@ To run this solution without touching your own `agent/` folder, run commands fro
 | File | Lesson 4 | Lesson 5 | Status |
 |---|---|---|---|
 | `agent/permissions.py` | | 104 lines | **new**: allow and deny rules, and the decision for each call |
-| `agent/sandbox.py` | | 60 lines | **new**: the bubblewrap command line, and a check that it works here |
+| `agent/sandbox.py` | | 71 lines | **new**: the bubblewrap command line, and a check that it works here |
 | `agent/loop.py` | 85 lines | 128 lines | **changed**: every call is checked against the policy, and you're asked when needed |
 | `agent/workspace.py` | 50 lines | 71 lines | **changed**: paths must stay inside the project; the workspace carries the sandbox settings |
 | `agent/tools/files.py` | 231 lines | 246 lines | **changed**: every file tool turns an outside path into an error |
@@ -80,6 +80,9 @@ if cfg.network:
 argv += ["--die-with-parent", "--new-session",
          "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
          "--tmpfs", "/tmp", "--tmpfs", "/run", "--bind", str(root), str(root)]
+resolv_conf = _hidden_resolv_conf() if cfg.network else None
+if resolv_conf:
+    argv += ["--ro-bind", str(resolv_conf), str(resolv_conf)]
 ...
 for var in _HOST_SOCKET_VARS:
     argv += ["--unsetenv", var]
@@ -96,6 +99,7 @@ argv += ["--chdir", str(cwd), "--", "bash", "-c", command]
 | `--dev`, `--proc` | fresh, private `/dev` and `/proc` | the command sees only its own processes |
 | `--tmpfs /tmp`, `--tmpfs /run` | empty, private `/tmp` and `/run` | hides the D-Bus and Docker sockets (`/var/run` is usually a link to `/run`) and sockets in `/tmp` |
 | `--bind <root> <root>` | the project folder, writable | the one place the command may change |
+| `--ro-bind <file> <file>` (only if `network=True`) | puts back the file `/etc/resolv.conf` links to, when it's under `/run` | without it, no host name resolves on systems that use systemd-resolved. Only the file: its folder also holds a host socket |
 | `--unsetenv DBUS_SESSION_BUS_ADDRESS SSH_AUTH_SOCK XDG_RUNTIME_DIR` | removes those variables | programs aren't told where host sockets are |
 
 **The order matters.** Later mounts are layered on top of earlier ones. The private `/tmp` comes *before* the project bind, so a project under `/tmp` stays visible. A project under `/run` would be hidden by the private `/run`, so `build_bwrap_argv` refuses that with a `ValueError` rather than build a sandbox where the project disappears.

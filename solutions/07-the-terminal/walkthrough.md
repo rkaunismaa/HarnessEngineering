@@ -53,7 +53,7 @@ The requests carry no `temperature` and no `seed`, so LM Studio picks each token
 
 ## The code at a glance
 
-Seventeen files, about 1,530 lines, plus an `agent/__init__.py` that holds only a docstring.
+Seventeen files, about 1,540 lines, plus an `agent/__init__.py` that holds only a docstring.
 
 | File | Lines | What's in it | Changed since lesson 6? | Used in step |
 |---|---|---|---|---|

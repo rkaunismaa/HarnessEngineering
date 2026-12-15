@@ -61,7 +61,7 @@ To check your code against this page, compare **request 1**. Until now it was th
 
 ## The code at a glance
 
-Fourteen files, about 1,230 lines, plus an `agent/__init__.py` that holds only a docstring.
+Fourteen files, about 1,240 lines, plus an `agent/__init__.py` that holds only a docstring.
 
 | File | Lines | What's in it | Changed since lesson 5? | Used in step |
 |---|---|---|---|---|

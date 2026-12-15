@@ -26,12 +26,20 @@ def _under_run(p: Path) -> bool:
         or p == Path("/var/run") or Path("/var/run") in p.parents
 
 
+def _hidden_resolv_conf() -> Path | None:
+    """The file /etc/resolv.conf links to, if the private /run would hide it."""
+    target = Path("/etc/resolv.conf").resolve()
+    return target if _under_run(target) and target.is_file() else None
+
+
 def build_bwrap_argv(command: str, cwd: Path, root: Path, cfg: SandboxConfig) -> list[str]:
     """The bwrap command line that runs ``command`` with bash in ``cwd``.
 
     Order matters: later mounts are layered on top of earlier ones, so the private /tmp
     comes before the project bind (a project under /tmp stays visible). A writable path
-    under /run would be hidden by the private /run, so that is refused."""
+    under /run would be hidden by the private /run, so that is refused. With the network
+    on, the DNS settings are put back if they live under /run: that one file, not its
+    folder, which also holds a host socket."""
     for p in [root, *cfg.extra_writable]:
         if _under_run(p):
             raise ValueError(f"{p} is under /run, which the sandbox hides")
@@ -41,6 +49,9 @@ def build_bwrap_argv(command: str, cwd: Path, root: Path, cfg: SandboxConfig) ->
     argv += ["--die-with-parent", "--new-session",
              "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
              "--tmpfs", "/tmp", "--tmpfs", "/run", "--bind", str(root), str(root)]
+    resolv_conf = _hidden_resolv_conf() if cfg.network else None
+    if resolv_conf:
+        argv += ["--ro-bind", str(resolv_conf), str(resolv_conf)]
     for p in cfg.extra_writable:
         argv += ["--bind", str(p), str(p)]
     for var in _HOST_SOCKET_VARS:

@@ -68,10 +68,13 @@ Extend your `agent/` package. Tests are in `lessons/05-permissions-and-sandboxin
   - `["bwrap", "--unshare-all"]`
   - then `"--share-net"` if `cfg.network` is true
   - then `["--die-with-parent", "--new-session", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", "/run", "--bind", str(root), str(root)]`
+  - then, if `cfg.network` is true and the file `/etc/resolv.conf` leads to (`Path("/etc/resolv.conf").resolve()`) exists and is under `/run`: `["--ro-bind", target, target]` for that file
   - then `["--bind", str(p), str(p)]` for each path in `cfg.extra_writable`
   - then `["--unsetenv", "DBUS_SESSION_BUS_ADDRESS", "--unsetenv", "SSH_AUTH_SOCK", "--unsetenv", "XDG_RUNTIME_DIR", "--chdir", str(cwd), "--", "bash", "-c", command]`
 
   Order matters. bwrap applies mounts in sequence, each on top of the earlier ones. If `--tmpfs /tmp` came after the project bind, a project under `/tmp` (every pytest `tmp_path` is) would be hidden by the empty tmpfs. For the same reason, raise `ValueError` if `root` or an extra path is `/run`, `/var/run` or below them: the private `/run` would hide it.
+
+  The `/etc/resolv.conf` line is there for DNS. That file says which server turns host names into addresses. On systems that use systemd-resolved (Ubuntu and Fedora, for example) it's a link into `/run`, so the private `/run` hides it, and with the network on no host name would resolve. Put back only that file, not its folder: `/run/systemd/resolve/` also holds a host socket.
 - `sandbox_available() -> bool`: `bwrap` is on `PATH` and a probe with the real flags exits 0, for example `build_bwrap_argv("true", Path("/"), Path("/tmp"), SandboxConfig())`. Being installed is not enough, and neither is `bwrap --ro-bind / / true`. Some systems forbid unprivileged user namespaces or some of the namespaces `--unshare-all` asks for, and then bwrap fails at run time.
 
 **`agent/tools/shell.py`**
@@ -135,6 +138,7 @@ Lessons 1 to 4 still apply. Tests marked `sandbox` run real bubblewrap and are s
 
 - a write inside the project works, and a write to `~/.harness_sandbox_probe` fails with `Read-only file system` and leaves no file
 - a Python socket connect to `127.0.0.1:1234` fails
+- with the network on, `/etc/resolv.conf` reads the same inside as outside, and there are still no sockets under `/run`
 - a project under `/tmp` is visible, and a sandboxed `sleep` is still killed at the timeout
 - the host's D-Bus session socket cannot be connected to, `/var/run/docker.sock` is not visible, `systemd-run --user --wait` fails and creates nothing outside, and `SSH_AUTH_SOCK`, `DBUS_SESSION_BUS_ADDRESS` and `XDG_RUNTIME_DIR` are empty inside (each of the first three is skipped if your machine does not have that socket or program)
 - a `(setsid sleep 30 &)` is gone as soon as the call returns, and the call returns at once
@@ -314,7 +318,7 @@ ERROR: URLError <urlopen error [Errno 111] Connection refused>
 > **Result:** `URLError: <urlopen error [Errno 111] Connection refused>` — nothing was listening on `localhost:1234`
 > ... meaning no server (e.g., an OpenAI-compatible API on port 1234) is currently running on that port.
 
-The error is quoted exactly right, and the explanation is wrong. The server on port 1234 was answering this very request. It's the same mistake as in the reference run described above. Read the error itself, not the model's story about it. (`SandboxConfig(network=True)` adds `--share-net`, which is what the live test uses to check that the connection then succeeds.)
+The error is quoted exactly right, and the explanation is wrong. The server on port 1234 was answering this very request. It's the same mistake as in the reference run described above. Read the error itself, not the model's story about it. (`SandboxConfig(network=True)` adds `--share-net`, and the DNS settings if they're under `/run`, which is what the live test uses to check that the connection then succeeds.)
 
 #### Experiment 3: the hole the sandbox leaves open
 
@@ -356,7 +360,7 @@ This is the hole the README describes: the sandbox stops `bash` *writing* outsid
 
 #### If something goes wrong
 
-- **`Warning: running bash commands without a sandbox.`:** `sandbox_available()` failed. Install `bubblewrap`, and check that your system allows unprivileged user namespaces. Some distributions turn them off, or limit them with AppArmor. The `sandbox` tests are skipped for the same reason.
+- **`Warning: running bash commands without a sandbox.`:** `sandbox_available()` failed. Install `bubblewrap`, and check that your system allows unprivileged user namespaces. Some distributions turn them off, or limit them with AppArmor, as Ubuntu 24.04 does: see the prerequisites in the [course README](../../README.md#prerequisites). The `sandbox` tests are skipped for the same reason.
 - **An allow rule never seems to apply:** the command probably contains an operator. Look for `;`, `&&`, `|`, `>`, a newline, or `&`. Even `2>&1` contains two of them.
 - **`Error: this call needs approval but no approver is available.`:** the `Agent` was built with a policy but no `approver`, which is what happens when there's no one to ask, as in tests and scripts.
 - **A write inside the project fails with `Read-only file system`:** the project folder wasn't bound writable. It must come *after* `--ro-bind / /` in the argument list, and it can't be under `/run`, which the private `/run` hides. `build_bwrap_argv` refuses that case.

@@ -19,7 +19,21 @@ Each lesson explains one problem, how Claude Code deals with it, and what to bui
         --tmpfs /tmp --tmpfs /run --unsetenv SSH_AUTH_SOCK true && echo sandbox ok
   ```
 
-  Without it, the sandbox tests are skipped and `python -m agent run` and `eval` refuse to start.
+  On **Ubuntu 24.04 and later** this can fail with `setting up uid map: Permission denied`, because AppArmor stops programs from creating user namespaces unless a profile allows it. Allow it for `bwrap` by saving this as `/etc/apparmor.d/bwrap`, then run `sudo systemctl reload apparmor`:
+
+  ```
+  abi <abi/4.0>,
+  include <tunables/global>
+
+  profile bwrap /usr/bin/bwrap flags=(unconfined) {
+    userns,
+    include if exists <local/bwrap>
+  }
+  ```
+
+  The trade-off: any program you run can then create user namespaces by going through `bwrap`, which is what Ubuntu's restriction is meant to prevent. The course was built on Ubuntu 22.04, which doesn't have the restriction, so this step hasn't been tested here. Inside a Docker container, `bwrap` usually fails too, because the container's default security settings block it.
+
+  Without a working `bwrap`, the sandbox tests are skipped and `python -m agent run` and `eval` refuse to start.
 - **Playwright with Chromium**, for lesson 12 only: `uv sync --group browser && uv run playwright install chromium`. Without it, the browser tests are skipped.
 
 ## Setup

@@ -1,6 +1,6 @@
 # How the lesson 5 tests work
 
-Against the reference solution on this machine: 75 passed, 1 skipped. The skipped test needs `--live`, and it passes too when run that way.
+Against the reference solution on this machine: 77 passed, 1 skipped. The skipped test needs `--live`, and it passes too when run that way.
 
 ```
 uv run pytest lessons/05-permissions-and-sandboxing
@@ -33,7 +33,7 @@ The test helpers come from:
 | Test file | Tests |
 |---|---|
 | `lessons/05-permissions-and-sandboxing/tests/test_permissions.py` | 38 tests: `test_agent_always_then_no_prompt`, `test_agent_approved_runs`, `test_agent_bad_arguments_skip_approval`, `test_agent_denied_result`, `test_agent_no_approver`, `test_agent_read_only_needs_no_approver`, `test_agent_uses_workspace_for_path_rules`, `test_agent_without_policy_runs_everything`, `test_agent_yes_does_not_remember`, `test_allow_path_rule`, `test_allow_prefix_rule`, `test_allow_rule_is_case_sensitive`, `test_auto_approve`, `test_background_operator_not_allowed`, `test_bare_rule_matches_any_arguments`, `test_cli_ask_flags`, `test_denied_calls_count_for_loop_detection`, `test_deny_beats_allow`, `test_deny_beats_auto_approve`, `test_deny_beats_read_only`, `test_deny_path_rule_not_bypassed_by_spelling`, `test_deny_path_rule_through_symlink`, `test_edit_same_file_via_dotdot_spelling`, `test_mutating_asks`, `test_operators_never_auto_allowed`, `test_operators_still_hit_deny_rules`, `test_outside_path_never_allowed`, `test_path_outside_project`, `test_path_rules_use_normalized_path`, `test_read_only_allowed`, `test_remember_escapes_glob_chars`, `test_remember_non_bash_is_bare_tool_name`, `test_resolve_raises`, `test_shell_operators_exact`, `test_sibling_with_same_prefix_is_outside`, `test_symlink_escape`, `test_symlink_escape_not_listed_or_searched`, `test_without_workspace_rules_see_raw_argument` |
-| `lessons/05-permissions-and-sandboxing/tests/test_sandbox.py` | 27 tests: `test_argv_exact`, `test_argv_network_flag`, `test_command_is_one_argument`, `test_config_defaults`, `test_disabled_sandbox_runs_plain`, `test_paths_under_run_refused`, `test_plain_background_job_does_not_block`, `test_plain_background_job_in_group_is_killed`, `test_real_background_process_dies_with_call`, `test_real_dbus_session_socket_unreachable`, `test_real_docker_socket_hidden`, `test_real_exit_code_passes_through`, `test_real_extra_writable`, `test_real_host_socket_env_unset`, `test_real_network_allowed`, `test_real_no_network`, `test_real_root_under_tmp_visible`, `test_real_sandbox_available`, `test_real_systemd_run_fails`, `test_real_timeout_kills_sandboxed_command`, `test_real_tmp_is_private`, `test_real_write_inside_ok`, `test_real_write_outside_blocked`, `test_run_shell_plain`, `test_sandbox_available_returns_bool`, `test_tmpfs_before_root_bind`, `test_workspace_sandbox_default_none` |
+| `lessons/05-permissions-and-sandboxing/tests/test_sandbox.py` | 29 tests: `test_argv_exact`, `test_argv_network_flag`, `test_command_is_one_argument`, `test_config_defaults`, `test_disabled_sandbox_runs_plain`, `test_paths_under_run_refused`, `test_plain_background_job_does_not_block`, `test_plain_background_job_in_group_is_killed`, `test_real_background_process_dies_with_call`, `test_real_dbus_session_socket_unreachable`, `test_real_docker_socket_hidden`, `test_real_exit_code_passes_through`, `test_real_extra_writable`, `test_real_host_socket_env_unset`, `test_real_network_allowed`, `test_real_network_keeps_resolv_conf`, `test_real_network_keeps_run_sockets_hidden`, `test_real_no_network`, `test_real_root_under_tmp_visible`, `test_real_sandbox_available`, `test_real_systemd_run_fails`, `test_real_timeout_kills_sandboxed_command`, `test_real_tmp_is_private`, `test_real_write_inside_ok`, `test_real_write_outside_blocked`, `test_run_shell_plain`, `test_sandbox_available_returns_bool`, `test_tmpfs_before_root_bind`, `test_workspace_sandbox_default_none` |
 
 </details>
 
@@ -208,7 +208,7 @@ bwrap --unshare-all --die-with-parent --new-session        new namespaces for ev
 ```
 
 - **`test_argv_exact`** pins that whole list, plus two `extra_writable` folders.
-- **`test_argv_network_flag`**: network on only adds `--share-net` after `--unshare-all`.
+- **`test_argv_network_flag`**: network on adds `--share-net` after `--unshare-all`. If `/etc/resolv.conf` leads to a file under `/run` on your machine, it also adds a read-only bind of that file after `--tmpfs /run`. Nothing else changes.
 - **`test_tmpfs_before_root_bind`**: when the project is under `/tmp`, the empty `/tmp` must come *before* the project bind. In the other order it would hide the project.
 - **`test_paths_under_run_refused`**: a project or extra folder under `/run` raises `ValueError`, because binding it would undo the `/run` tmpfs that hides host sockets.
 - **`test_command_is_one_argument`**: the model's command is a single argument to `bash -c`, so quoting inside it can't change bwrap's options.
@@ -231,6 +231,8 @@ The tests:
 - **`test_real_tmp_is_private`**: writing to `/tmp` works inside, but never reaches the real `/tmp`.
 - **`test_real_extra_writable`**: an `extra_writable` folder really is writable.
 - **`test_real_no_network`**: the third row. **`test_real_network_allowed`** (also `live`) checks that with `network=True` the same connect prints `CONNECTED`, so it needs LM Studio's server running.
+- **`test_real_network_keeps_resolv_conf`**: with the network on, `cat /etc/resolv.conf` prints the same inside as outside. Without that file, no host name resolves. It needs no internet access.
+- **`test_real_network_keeps_run_sockets_hidden`**: with the network on, `find /run -type s` still finds no sockets, so the fix for DNS didn't bring back the folder around the file.
 - **`test_real_root_under_tmp_visible`**: the effect of the mount-order rule above.
 - **`test_real_timeout_kills_sandboxed_command`** and **`test_real_exit_code_passes_through`**: the timeout and exit code still work through bwrap.
 

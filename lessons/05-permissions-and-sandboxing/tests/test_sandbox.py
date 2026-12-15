@@ -56,7 +56,15 @@ def test_argv_network_flag():
     on = build_bwrap_argv("ls", root, root, SandboxConfig(network=True))
     assert "--share-net" not in off
     assert on[:3] == ["bwrap", "--unshare-all", "--share-net"]
-    assert [a for a in on if a != "--share-net"] == off
+    on.remove("--share-net")
+    # with the network on, the file /etc/resolv.conf links to is put back if it's under /run
+    target = str(Path("/etc/resolv.conf").resolve())
+    if target.startswith("/run/") and Path(target).is_file():
+        i = on.index(target) - 1
+        assert on[i:i + 3] == ["--ro-bind", target, target]
+        assert i > on.index("/run")
+        del on[i:i + 3]
+    assert on == off
 
 
 def test_tmpfs_before_root_bind():
@@ -175,6 +183,22 @@ def test_real_network_allowed(tmp_path):
     ws = sandboxed(tmp_path, network=True)
     code, out = run_shell(ws, NET_PROBE, 10)
     assert (code, out) == (0, "CONNECTED\n")
+
+
+@pytest.mark.sandbox
+def test_real_network_keeps_resolv_conf(tmp_path):
+    # systemd-resolved makes /etc/resolv.conf a link into /run, which the sandbox hides;
+    # without that file no host name resolves
+    if not Path("/etc/resolv.conf").is_file():
+        pytest.skip("no /etc/resolv.conf on this host")
+    code, out = run_shell(sandboxed(tmp_path, network=True), "cat /etc/resolv.conf", 10)
+    assert (code, out) == (0, Path("/etc/resolv.conf").read_text())
+
+
+@pytest.mark.sandbox
+def test_real_network_keeps_run_sockets_hidden(tmp_path):
+    code, out = run_shell(sandboxed(tmp_path, network=True), "find /run -type s", 10)
+    assert (code, out) == (0, "")
 
 
 @pytest.mark.sandbox

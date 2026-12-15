@@ -54,7 +54,7 @@ Then:
 
 ## The code at a glance
 
-Eighteen files, about 1,750 lines, plus an `agent/__init__.py` that holds only a docstring.
+Eighteen files, about 1,760 lines, plus an `agent/__init__.py` that holds only a docstring.
 
 | File | Lines | What's in it | Changed since lesson 7? | Used in step |
 |---|---|---|---|---|

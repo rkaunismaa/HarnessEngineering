@@ -61,12 +61,12 @@ To check your code against this page, compare **request 1**, not the route. It's
 
 ## The code at a glance
 
-Thirteen files, about 1,150 lines, plus an `agent/__init__.py` that holds only a docstring.
+Thirteen files, about 1,160 lines, plus an `agent/__init__.py` that holds only a docstring.
 
 | File | Lines | What's in it | Changed since lesson 4? | Used in step |
 |---|---|---|---|---|
 | `agent/permissions.py` | 104 | `Decision`, `Approver`, `SHELL_OPERATORS`, `KEY_ARGUMENT`, `rule_matches`, `has_shell_operator`, `PermissionPolicy` | **new** | 2, 4 to 10 |
-| `agent/sandbox.py` | 60 | `SandboxConfig`, `build_bwrap_argv`, `sandbox_available` | **new** | 2, 5, 6 |
+| `agent/sandbox.py` | 71 | `SandboxConfig`, `build_bwrap_argv`, `sandbox_available` | **new** | 2, 5, 6 |
 | `agent/workspace.py` | 71 | `Workspace` (now with `sandbox` and `contains`), `PathOutsideProject`, `FileTracker` | **yes**: `resolve` refuses paths outside the project | 2, 4, 7 to 9 |
 | `agent/loop.py` | 128 | `Agent` (now with `permissions`, `approver`, `workspace`), `_permission_refusal` | **yes**: the permission check | 2, 4 to 11 |
 | `agent/__main__.py` | 117 | `_ask`, `_approve`, `build_parser` (new `--sandbox` and `--allow`) | **yes** | 1, 2, 6, 8, 10, 12 |
@@ -166,7 +166,7 @@ def _ask(args) -> int:
 
 ### 2a. `sandbox.py`: what the sandbox is, and can it run here?
 
-`agent/sandbox.py` (60 lines) has one job: build the command line that runs a shell command inside **bubblewrap** (`bwrap`), and check that bubblewrap works on this machine. Step 5 is the first time a command actually runs inside it. This step is where `_ask` decides whether to use it.
+`agent/sandbox.py` (71 lines) has one job: build the command line that runs a shell command inside **bubblewrap** (`bwrap`), and check that bubblewrap works on this machine. Step 5 is the first time a command actually runs inside it. This step is where `_ask` decides whether to use it.
 
 **What bubblewrap is.** `bwrap` is a small Linux program that starts a command in a set of fresh *namespaces*. A namespace is the kernel's way of giving a process its own private copy of something: its own list of mounted filesystems, its own network, its own process numbers. Inside, the command sees only what `bwrap` set up for it, in the order given on its command line: "mount this folder here, read-only", "put an empty folder there", "remove this environment variable". `bwrap` doesn't need root: it uses *user namespaces*, which ordinary users can create on most Linux systems. Nothing about the sandbox is stored anywhere. It's built from scratch for each command and disappears when the command ends.
 
@@ -188,20 +188,20 @@ These are the lines where `bwrap` gets used. In `sandbox.py`, with the file's li
 
 ```python
 # agent/sandbox.py
-52  def sandbox_available() -> bool:
-53      """True if bwrap is installed and can create this exact kind of sandbox here."""
-54      if shutil.which("bwrap") is None:
-55          return False
-56      probe = build_bwrap_argv("true", Path("/"), Path("/tmp"), SandboxConfig())
-57      try:
-58          return subprocess.run(probe, capture_output=True, timeout=10).returncode == 0
-59      except (OSError, subprocess.TimeoutExpired):
-60          return False
+63  def sandbox_available() -> bool:
+64      """True if bwrap is installed and can create this exact kind of sandbox here."""
+65      if shutil.which("bwrap") is None:
+66          return False
+67      probe = build_bwrap_argv("true", Path("/"), Path("/tmp"), SandboxConfig())
+68      try:
+69          return subprocess.run(probe, capture_output=True, timeout=10).returncode == 0
+70      except (OSError, subprocess.TimeoutExpired):
+71          return False
 ```
 
-- **Line 54** asks whether a program called `bwrap` is on `PATH` at all. On this machine `shutil.which("bwrap")` returns `"/usr/bin/bwrap"`.
-- **Line 56** builds a complete sandbox command line that runs the do-nothing command `true`.
-- **Line 58** runs it as a program, the way a terminal would. Exit code 0 means `bwrap` could build this exact sandbox here.
+- **Line 65** asks whether a program called `bwrap` is on `PATH` at all. On this machine `shutil.which("bwrap")` returns `"/usr/bin/bwrap"`.
+- **Line 67** builds a complete sandbox command line that runs the do-nothing command `true`.
+- **Line 69** runs it as a program, the way a terminal would. Exit code 0 means `bwrap` could build this exact sandbox here.
 
 Piece 4 below goes through this function in detail.
 
@@ -246,12 +246,12 @@ class SandboxConfig:
 | Field | Default | What it changes |
 |---|---|---|
 | `enabled` | `True` | `run_shell` (step 5) uses `bwrap` only when the workspace has a `SandboxConfig` *and* `enabled` is true. `_ask` never sets it to `False`: with no sandbox it passes `None` instead. The field lets other code switch the sandbox off while keeping the config; the lesson's tests check that `enabled=False` runs commands without `bwrap`. |
-| `network` | `False` | `True` adds `--share-net` (see piece 3), giving commands your real network. Nothing in `ask` sets it. |
+| `network` | `False` | `True` adds `--share-net` (see piece 3), giving commands your real network, and keeps your DNS settings visible. Nothing in `ask` sets it. |
 | `extra_writable` | empty | Folders to make writable besides the project, each with its own `--bind`. For example a cache folder a build tool insists on. Nothing in `ask` sets it. |
 
 So for this run, the config is `SandboxConfig(enabled=True, network=False, extra_writable=[])`: only the project is writable, and there's no network.
 
-**2. Two module-level helpers: host sockets and `/run`.**
+**2. Three module-level helpers: host sockets, `/run` and DNS.**
 
 ```python
 # agent/sandbox.py
@@ -263,6 +263,12 @@ def _under_run(p: Path) -> bool:
     p = Path(p)
     return p == Path("/run") or Path("/run") in p.parents \
         or p == Path("/var/run") or Path("/var/run") in p.parents
+
+
+def _hidden_resolv_conf() -> Path | None:
+    """The file /etc/resolv.conf links to, if the private /run would hide it."""
+    target = Path("/etc/resolv.conf").resolve()
+    return target if _under_run(target) and target.is_file() else None
 ```
 
 A *socket* here is a special file that a running program listens on, so other programs can talk to it. Your desktop session's message bus (D-Bus), your SSH agent (which holds your unlocked SSH keys), and Docker all work this way. A command that can reach one of these sockets can ask the program behind it to act for you: the SSH agent to sign a login, Docker to start a container with your whole disk mounted. That's outside anything the sandbox could limit, so the sandbox hides them in two ways:
@@ -280,6 +286,8 @@ A *socket* here is a special file that a running program listens on, so other pr
 | `/tmp/scratch5` | `False` |
 | `/runner` | `False`: it compares whole path parts, not text, so `/runner` isn't inside `/run` |
 
+`_hidden_resolv_conf` is for commands that are given the network. `/etc/resolv.conf` is the file that says which DNS server turns names like `github.com` into addresses. On this machine it's a link to `/run/systemd/resolve/stub-resolv.conf`, so the empty `/run` would hide it, and no name would resolve. The function follows the link with `resolve()` and returns the real file if it exists and is under `/run`. If `/etc/resolv.conf` is an ordinary file, as on some other systems, nothing is hidden and it returns `None`.
+
 **3. `build_bwrap_argv`: the command line, piece by piece.**
 
 ```python
@@ -289,7 +297,9 @@ def build_bwrap_argv(command: str, cwd: Path, root: Path, cfg: SandboxConfig) ->
 
     Order matters: later mounts are layered on top of earlier ones, so the private /tmp
     comes before the project bind (a project under /tmp stays visible). A writable path
-    under /run would be hidden by the private /run, so that is refused."""
+    under /run would be hidden by the private /run, so that is refused. With the network
+    on, the DNS settings are put back if they live under /run: that one file, not its
+    folder, which also holds a host socket."""
     for p in [root, *cfg.extra_writable]:
         if _under_run(p):
             raise ValueError(f"{p} is under /run, which the sandbox hides")
@@ -299,6 +309,9 @@ def build_bwrap_argv(command: str, cwd: Path, root: Path, cfg: SandboxConfig) ->
     argv += ["--die-with-parent", "--new-session",
              "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
              "--tmpfs", "/tmp", "--tmpfs", "/run", "--bind", str(root), str(root)]
+    resolv_conf = _hidden_resolv_conf() if cfg.network else None
+    if resolv_conf:
+        argv += ["--ro-bind", str(resolv_conf), str(resolv_conf)]
     for p in cfg.extra_writable:
         argv += ["--bind", str(p), str(p)]
     for var in _HOST_SOCKET_VARS:
@@ -323,11 +336,12 @@ It doesn't run anything. It returns a list of strings, which `run_shell` hands t
 ```
 
    The order is the point. If the project were bound *before* `--tmpfs /tmp`, the empty `/tmp` would cover it, and a project under `/tmp`, like this one, would vanish.
-6. **One `--bind` per `extra_writable` folder,** on top of everything else.
-7. **`--unsetenv` for each socket variable.**
-8. **`--chdir CWD -- bash -c COMMAND`:** start in `cwd`, and run the command with bash, as lesson 2's runner did. `--` marks the end of `bwrap`'s own options, so a command starting with `-` can't be mistaken for one.
+6. **The DNS settings, only if `cfg.network`:** `--ro-bind` puts back the one file `_hidden_resolv_conf` found, on top of the empty `/run`. It doesn't put back the folder, because `/run/systemd/resolve/` also holds a socket, which is what the empty `/run` is there to hide.
+7. **One `--bind` per `extra_writable` folder,** on top of everything else.
+8. **`--unsetenv` for each socket variable.**
+9. **`--chdir CWD -- bash -c COMMAND`:** start in `cwd`, and run the command with bash, as lesson 2's runner did. `--` marks the end of `bwrap`'s own options, so a command starting with `-` can't be mistaken for one.
 
-Step 5 shows the exact list for this run, with a table of what each flag does. With `network=True` and one extra folder, the list would gain `--share-net` after `--unshare-all`, and `--bind /tmp/cache /tmp/cache` after the project's `--bind`.
+Step 5 shows the exact list for this run, with a table of what each flag does. With `network=True` and one extra folder, the list would gain `--share-net` after `--unshare-all`, and, after the project's `--bind`, `--ro-bind /run/systemd/resolve/stub-resolv.conf /run/systemd/resolve/stub-resolv.conf` and then `--bind /tmp/cache /tmp/cache`.
 
 **4. `sandbox_available`: try it once.**
 
