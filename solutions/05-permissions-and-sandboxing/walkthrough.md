@@ -138,7 +138,7 @@ args.sandbox is None                 # neither --sandbox nor --no-sandbox
 args.allow   == ["bash(python3*)"]
 ```
 
-- **`BooleanOptionalAction`** gives `--sandbox` (`True`), `--no-sandbox` (`False`) and, with neither, `None`: "decide for me".
+- **`BooleanOptionalAction`** gives `--sandbox` (`True`), `--no-sandbox` (`False`) and, with neither, `None`: "decide for me". You won't find the text `--no-sandbox` anywhere in the code: `argparse` creates it from `--sandbox` by adding `no-` to the name. `uv run python -m agent ask --help` lists both.
 - **`action="append"`** collects every `--allow` into a list, so `--allow 'bash(pytest*)' --allow edit_file` gives two rules.
 - **The single quotes** around `'bash(python3*)'` stop your shell from treating `(` and `*` itself.
 
