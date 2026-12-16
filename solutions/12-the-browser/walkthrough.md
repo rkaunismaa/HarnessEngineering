@@ -37,7 +37,7 @@ lms log stream --source model --filter input,output --json > lms.jsonl
 
 and stopping it (Ctrl+C) after the eval printed its result. Nobody typed anything during the run.
 
-**Two changes came after this run was recorded.** First, `BROWSER_SANDBOX_RULE` (Step 3): the system prompt now tells the model that its sandboxed `bash` can't reach the browser's sites, so the system prompts below lack that line. Second, `browser_click_at` and `browser_type_at` now handle dropdowns and replace a field's text (the lesson README's "What we measured" explains why). Their descriptions changed with them, so in the requests below those two tools still have their old descriptions: "Click at a point in the latest browser_screenshot." and "Click at a point in the latest browser_screenshot, then type the text there." The model never called either tool in this run, so nothing else on this page is affected.
+**Three changes came after this run was recorded.** First, `BROWSER_SANDBOX_RULE` (Step 3): the system prompt now tells the model that its sandboxed `bash` can't reach the browser's sites, so the system prompts below lack that line. Second, `browser_click_at` and `browser_type_at` now handle dropdowns and replace a field's text (the lesson README's "What we measured" explains why). Their descriptions changed with them, so in the requests below those two tools still have their old descriptions: "Click at a point in the latest browser_screenshot." and "Click at a point in the latest browser_screenshot, then type the text there." The model never called either tool in this run, so nothing else on this page is affected. Third, `url_allowed` (Step 4) now compares the scheme, host and path separately. Every address in this run gets the same answer either way.
 
 This page builds on the walkthroughs for lessons [1](../01-the-loop/walkthrough.md) to [11](../11-capstone/walkthrough.md). The agent is lesson 11's with a browser added, so this page concentrates on the browser and on how images travel.
 
@@ -67,11 +67,11 @@ Twenty-six files, about 3,100 lines. Three are new and ten changed:
 |---|---|---|---|---|
 | `agent/browser.py` | 415 | `BrowserOptions`, `BrowserSession`: Chromium, the allowlist, every browser action | **new** | 3 to 13 |
 | `agent/tools/browser.py` | 92 | `make_browser_tools`: the tool definitions | **new** | 3, 6 |
-| `agent/urls.py` | 36 | `normalize_url`, `check_url`, `url_allowed` | **new** | 4 |
+| `agent/urls.py` | 55 | `normalize_url`, `check_url`, `url_allowed` | **new** | 4 |
 | `agent/tools/registry.py` | 153 | `Image`, `ToolOutput`, `dispatch_output` | **yes** | 6 |
 | `agent/loop.py` | 300 | `images_message`; tool results can carry images | **yes** | 6, 12 |
 | `agent/log.py` | 86 | images saved to files, not repeated in every log line | **yes** | 6 |
-| `agent/context.py` | 190 | images counted and trimmed | **yes** | "What didn't happen" |
+| `agent/context.py` | 193 | images counted and trimmed | **yes** | "What didn't happen" |
 | `agent/prompt.py` | 102 | `BROWSER_RULES` | **yes** | 3 |
 | `agent/tools/__init__.py` | 49 | browser tools added when there's an allowlist | **yes** | 3 |
 | `agent/headless.py` | 91 | `run_task` creates and closes the browser | **yes** | 3, 13 |
@@ -926,6 +926,7 @@ The tool calls `session.open(url)`:
 ```python
 # agent/urls.py
 _SCHEME = re.compile(r"^([a-zA-Z][a-zA-Z0-9+.-]*):")
+_PARTS = re.compile(r"^([^:/]*)://([^/?#\\]*)(.*)$", re.DOTALL)
 ALWAYS_ALLOWED = ("about:blank",)
 
 
@@ -950,13 +951,31 @@ def check_url(url: str) -> str | None:
     return None
 
 
+def _split(url: str) -> tuple[str, str, str] | None:
+    """A URL's (or pattern's) scheme, host with port, and path with everything after it. None if
+    it has no ``://``. The host ends where a browser thinks it does: at ``/``, ``?``, ``#`` or a
+    backslash. No path means ``/``, as in a browser."""
+    m = _PARTS.match(url)
+    if m is None:
+        return None
+    scheme, host, path = m.groups()
+    return scheme, host.rpartition("@")[2], path if path.startswith("/") else "/" + path
+
+
 def url_allowed(url: str, patterns: list[str]) -> bool:
-    """Does ``url`` match one of the allowlist patterns? ``*`` matches anything, including
-    ``/``. ``about:blank`` (a new, empty page) is always allowed."""
-    return url in ALWAYS_ALLOWED or any(fnmatchcase(url, p) for p in patterns)
+    """Does ``url`` match one of the allowlist patterns? The scheme, the host (with its port)
+    and the path are matched separately, so a ``*`` in a pattern's host can't match a ``/`` and
+    let in another site. In the path, ``*`` matches anything, including ``/``. The pattern
+    ``*`` alone allows everything. ``about:blank`` (a new, empty page) is always allowed."""
+    if url in ALWAYS_ALLOWED or "*" in patterns:
+        return True
+    parts = _split(url)
+    return parts is not None and any(
+        all(fnmatchcase(part, want) for part, want in zip(parts, wanted))
+        for wanted in map(_split, patterns) if wanted is not None)
 ```
 
-`file:///home/you/.ssh/id_rsa` would be refused at this step, before the allowlist is even looked at. [What the new functions return](#what-the-new-functions-return), near the end of this page, shows what these three functions do with other addresses.
+`file:///home/you/.ssh/id_rsa` would be refused at this step, before the allowlist is even looked at. [What the new functions return](#what-the-new-functions-return), near the end of this page, shows what these functions do with other addresses, and why `url_allowed` takes them apart first.
 
 2. `http://127.0.0.1:41873/reviews.html` already has a scheme, so it's unchanged.
 3. It matches `http://127.0.0.1:41873/*`.
@@ -6728,23 +6747,27 @@ uv run python -c "from agent.urls import check_url; print(check_url('file:///etc
 |---|---|---|
 | `http://127.0.0.1:8000/a/b?c=d` | `http://127.0.0.1:8000/*` | `True`: `*` matches `/` and `?` too |
 | `http://127.0.0.1:8000/` | the same | `True` |
-| `http://127.0.0.1:8000` | the same | `False`: there's no final `/`, and the pattern has one |
+| `http://127.0.0.1:8000` | the same | `True`: no path means `/`, as in a browser |
 | `http://localhost:8000/` | the same | `False`: the same machine, but different text |
 | `https://127.0.0.1:8000/` | the same | `False` |
 | `http://127.0.0.1:9000/` | the same | `False` |
 | `http://127.0.0.1:8000@evil.example/` | the same | `False`. This address really leads to `evil.example`: the part before `@` is a user name |
+| `https://anything.example/a` | `*` | `True`: this pattern alone switches the list off |
 | `about:blank` | no patterns | `True` |
 | `http://127.0.0.1:8000/` | no patterns | `False` |
 
-The function compares text. It doesn't know what a host is, so a loosely written pattern lets in more than it seems to:
+The scheme, the host and the path are compared separately. The first version compared the whole address with the whole pattern, and then a `*` meant for the host could match a `/` and let in another site:
 
-| Pattern | Also allows |
-|---|---|
-| `http://127.0.0.1*` | `http://127.0.0.1.evil.example/` |
-| `*example.com/*` | `https://evil.example/?x=example.com/` |
-| `https://*.example.com/*` | `https://evil.example/x.example.com/` |
+| Pattern | Address | First version | Now |
+|---|---|---|---|
+| `https://*.example.com/*` | `https://docs.example.com/a` | `True` | `True` |
+| `https://*.example.com/*` | `https://example.com/a` | `False` | `False`: the pattern asks for something before `.example.com` |
+| `https://*.example.com/*` | `https://evil.example/x.example.com/` | **`True`** | `False` |
+| `http://127.0.0.1*/*` | `http://127.0.0.1:8000@evil.example/` | **`True`** | `False` |
+| `*example.com/*` | `https://evil.example/?x=example.com/` | **`True`** | `False`: a pattern without `://` matches nothing |
+| `http://127.0.0.1*/*` | `http://127.0.0.1.evil.example/` | **`True`** | **`True`** |
 
-**So write the scheme, the whole host and the port, then `/*`**, as the eval does. A `*` before the first `/` after the host isn't safe, even in the last pattern, which looks careful.
+The last row is still a mistake, but it's in the pattern: a `*` at the *end* of a host lets in any longer host name. **So write the scheme, the whole host and the port, then `/*`**, as the eval does. Put a `*` only at the start of a host, followed by a dot.
 
 ### Images in the history
 

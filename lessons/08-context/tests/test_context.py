@@ -114,6 +114,14 @@ def test_compact_without_system_message():
     assert "question 0" in json.dumps(client.requests[0]["messages"])
 
 
+@pytest.mark.parametrize("text", [None, "", "  \n"])
+def test_compact_keeps_the_history_when_the_summary_is_empty(text):
+    msgs = convo(4)
+    client = FakeClient([reply(content=text)])
+    assert compact(msgs, client, "m", keep_recent=4) == msgs
+    assert len(client.requests) == 1
+
+
 def test_compact_with_nothing_to_summarize_makes_no_call():
     msgs = convo(1)
     client = FakeClient([])

@@ -58,7 +58,7 @@ Eighteen files, about 1,760 lines, plus an `agent/__init__.py` that holds only a
 
 | File | Lines | What's in it | Changed since lesson 7? | Used in step |
 |---|---|---|---|---|
-| `agent/context.py` | 162 | `estimate_tokens`, `trim_old_tool_results`, `cut_tool_results`, `split_index`, `compact`, `ContextManager`, `is_context_overflow` | **new** | 1 to 15 |
+| `agent/context.py` | 165 | `estimate_tokens`, `trim_old_tool_results`, `cut_tool_results`, `split_index`, `compact`, `ContextManager`, `is_context_overflow` | **new** | 1 to 15 |
 | `agent/loop.py` | 251 | `Agent` (now with `context`, `_prepare_context`, `_compact`) | **yes** | 2 to 15 |
 | `agent/events.py`, `agent/cli.py` | 131 | a new event, `on_compact`, and the line it prints | **yes** | 14 |
 | `agent/__main__.py` | 146 | every agent gets a `ContextManager` | **yes** | 1 |
@@ -4928,7 +4928,8 @@ def compact(messages: list[dict], client, model: str, keep_recent: int = 6,
 
     ``messages[0]`` is kept when it is the system message. Everything between it and
     ``split_index`` is summarized by one request without tools (logged to ``log`` if given).
-    If the first kept message is from the user, the summary is put in front of its text."""
+    If the first kept message is from the user, the summary is put in front of its text.
+    If the model writes no summary, the history is returned unchanged."""
     head = messages[:1] if messages and messages[0].get("role") == "system" else []
     i = split_index(messages, keep_recent)
     old = messages[len(head):i]
@@ -4942,6 +4943,8 @@ def compact(messages: list[dict], client, model: str, keep_recent: int = 6,
     if log:
         log.record(request, completion.model_dump(), time.monotonic() - start)
     text = (completion.choices[0].message.content or "").strip()
+    if not text:  # better a history that's too long than one that has lost everything
+        return list(messages)
     tail = list(messages[i:])
     if tail and tail[0].get("role") == "user":
         tail[0] = {**tail[0], "content": f"{SUMMARY_PREFIX}{text}\n\n{tail[0]['content']}"}
@@ -5832,7 +5835,7 @@ A message of 5,000 characters is cut to its first and last 1,000. If the whole t
 | 3 | 1 | 12 -> 4 | the same two lines, then a blank line and `q3`: joined to your question, because the kept part starts with it |
 | 20 | 0 | 12 -> 12 | `q1`: there was nothing old enough to summarise |
 
-If the model's reply has no text, the summary is empty: the new history holds only `[Summary of earlier conversation]` where the old messages were, and their content is lost. This version doesn't check for that.
+If the model's reply has no text (`None`, empty, or only spaces), all 12 messages come back unchanged. The first version of this code didn't check: the new history held only the line `[Summary of earlier conversation]` where the old messages had been, and their content was lost. Now the history is still too long, and the agent tries again before the next request.
 
 **`error_text`** and **`is_context_overflow`**: was the request too big?
 

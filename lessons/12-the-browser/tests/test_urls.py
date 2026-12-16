@@ -38,6 +38,31 @@ def test_url_allowed_patterns():
     assert not url_allowed("http://127.0.0.1:8765/", [])
 
 
+@pytest.mark.parametrize("url, pattern", [
+    ("https://evil.example/x.example.com/", "https://*.example.com/*"),
+    ("https://evil.example?x.example.com/", "https://*.example.com/*"),
+    ("https://evil.example#x.example.com/", "https://*.example.com/*"),
+    ("https://evil.example\\x.example.com/", "https://*.example.com/*"),
+    ("http://127.0.0.1:8000@evil.example/", "http://127.0.0.1*/*"),
+    ("https://evil.example/?x=example.com/", "*example.com/*"),
+])
+def test_url_allowed_star_in_host_stays_in_host(url, pattern):
+    assert not url_allowed(url, [pattern])
+
+
+def test_url_allowed_wildcards():
+    assert url_allowed("https://docs.example.com/a/b?c=d", ["https://*.example.com/*"])
+    assert not url_allowed("https://example.com/", ["https://*.example.com/*"])
+    assert url_allowed("https://anything.example/a", ["*"])
+    assert url_allowed("ws://127.0.0.1:8000/live", ["ws://127.0.0.1:8000/*"])
+
+
+def test_url_allowed_site_without_final_slash():
+    # a browser asks for "/" when the URL has no path
+    assert url_allowed("http://127.0.0.1:8765", ["http://127.0.0.1:8765/*"])
+    assert url_allowed("http://127.0.0.1:8765?a=b", ["http://127.0.0.1:8765/*"])
+
+
 def test_browser_open_rule():
     tool = Tool("browser_open", "Open a URL.", {"type": "object", "properties": {
         "url": {"type": "string"}}, "required": ["url"]}, lambda url: "ok")

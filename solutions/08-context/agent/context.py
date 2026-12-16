@@ -105,7 +105,8 @@ def compact(messages: list[dict], client, model: str, keep_recent: int = 6,
 
     ``messages[0]`` is kept when it is the system message. Everything between it and
     ``split_index`` is summarized by one request without tools (logged to ``log`` if given).
-    If the first kept message is from the user, the summary is put in front of its text."""
+    If the first kept message is from the user, the summary is put in front of its text.
+    If the model writes no summary, the history is returned unchanged."""
     head = messages[:1] if messages and messages[0].get("role") == "system" else []
     i = split_index(messages, keep_recent)
     old = messages[len(head):i]
@@ -119,6 +120,8 @@ def compact(messages: list[dict], client, model: str, keep_recent: int = 6,
     if log:
         log.record(request, completion.model_dump(), time.monotonic() - start)
     text = (completion.choices[0].message.content or "").strip()
+    if not text:  # better a history that's too long than one that has lost everything
+        return list(messages)
     tail = list(messages[i:])
     if tail and tail[0].get("role") == "user":
         tail[0] = {**tail[0], "content": f"{SUMMARY_PREFIX}{text}\n\n{tail[0]['content']}"}

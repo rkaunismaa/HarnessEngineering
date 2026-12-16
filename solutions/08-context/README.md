@@ -8,7 +8,7 @@ To run this solution without touching your own `agent/` folder, run commands fro
 
 | File | Lesson 7 | Lesson 8 | Status |
 |---|---|---|---|
-| `agent/context.py` | | 162 lines | **new**: estimating tokens, trimming old results, summarising the history, and the `ContextManager` that decides when |
+| `agent/context.py` | | 165 lines | **new**: estimating tokens, trimming old results, summarising the history, and the `ContextManager` that decides when |
 | `agent/loop.py` | 200 lines | 251 lines | **changed**: makes room before a request when the history is near the limit; compacts and retries once if the server says it's too long |
 | `agent/events.py` | 18 lines | 21 lines | **changed**: an `on_compact` event |
 | `agent/cli.py` | 105 lines | 110 lines | **changed**: shows a line when the history is compacted |
@@ -65,6 +65,7 @@ for i, msg in enumerate(messages):
 2. Turn the part in between into a plain-text transcript (`_transcript`): one line per message, each cut to `MAX_MESSAGE_CHARS` (2,000), tool calls written as `[called read_file({...})]`, and the whole thing cut to its last `MAX_TRANSCRIPT_CHARS` (60,000 characters). The summary request must fit in the window too, or it would fail for the very reason it's being made.
 3. Send that transcript to the model **with no tools**, under `SUMMARY_PROMPT`. The prompt asks for the user's goals, decisions and why, files read, created or changed, and what remains, **keeping exact file names, commands and error messages**.
 4. Put the summary back as a user message starting `[Summary of earlier conversation]`. **If the kept part already starts with a user message, the summary goes in front of its text instead.** Two user messages in a row confuse some chat templates.
+5. **If the model writes no summary, keep the history as it was.** It's still too long, but nothing is lost, and the next request tries again.
 
 The summary request is logged under the agent name `compact`, using `with_agent`, which lesson 1 added for exactly this kind of thing. `python -m agent log` shows it in order with the rest.
 

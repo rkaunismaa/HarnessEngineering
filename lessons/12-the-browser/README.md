@@ -91,7 +91,9 @@ Playwright is imported only inside `BrowserSession`, when the session starts. `a
 **`agent/urls.py`**
 - `normalize_url(url) -> str` adds `https://` to a URL with no scheme. `localhost:8000/x` has no scheme: a host and port isn't one.
 - `check_url(url) -> str | None` parses the normalized URL with `urllib.parse.urlparse`. It returns `None` for `http` or `https` with a host. Otherwise it returns `Error: only http and https URLs can be opened (got '<scheme>:').`, or `Error: '<url>' has no host name.`
-- `url_allowed(url, patterns) -> bool` uses `fnmatchcase`, where `*` matches anything, `/` included. `about:blank` is always allowed.
+- `url_allowed(url, patterns) -> bool` splits the URL and each pattern into scheme, host with port, and path (with everything after it), and compares each part with `fnmatchcase`. A `*` in the path matches anything, `/` included. A `*` in the host stays in the host, so `https://*.example.com/*` doesn't allow `https://evil.example/x.example.com/`.
+  - The host ends at the first `/`, `?`, `#` or `\`, as in a browser, and a user name before `@` isn't part of it. No path means `/`.
+  - A pattern without `://` matches nothing, except `*` alone, which allows everything. `about:blank` is always allowed.
 - In `agent/permissions.py`, `KEY_ARGUMENT["browser_open"] = "url"`, so a rule like `browser_open(http://127.0.0.1:8000/*)` works with lesson 5's policy.
 
 **`agent/browser.py`**

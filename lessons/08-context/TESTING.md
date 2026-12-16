@@ -1,6 +1,6 @@
 # How the lesson 8 tests work
 
-Against the reference solution: 26 passed, 1 skipped (the live test). The live test passes too with `--live` (0.6 s against LM Studio).
+Against the reference solution: 29 passed, 1 skipped (the live test). The live test passes too with `--live` (0.6 s against LM Studio).
 
 ```
 uv run pytest lessons/08-context
@@ -30,7 +30,7 @@ The test helpers come from:
 
 | Test file | Tests |
 |---|---|
-| `lessons/08-context/tests/test_context.py` | 27 tests: `test_agent_compacts_when_over_threshold`, `test_agent_trims_old_tool_results_permanently`, `test_agent_without_context_never_compacts`, `test_compact_keeps_tool_pairs`, `test_compact_merges_into_user_message`, `test_compact_shape`, `test_compact_with_nothing_to_summarize_makes_no_call`, `test_compact_without_system_message`, `test_console_events_print_compaction`, `test_context_overflow_retry`, `test_context_overflow_twice_errors`, `test_error_text_does_not_repeat_the_body`, `test_estimate_tokens`, `test_live_overflow_message`, `test_needs_compaction_uses_usage_then_estimate`, `test_new_results_are_counted_when_old_ones_are_trimmed`, `test_other_bad_requests_are_not_retried`, `test_overflow_cuts_large_results_that_are_too_recent_to_summarize`, `test_overflow_is_detected_in_the_body_not_just_str`, `test_overflow_while_streaming_is_retried`, `test_overflow_without_context_manager_is_an_error`, `test_split_never_on_tool_message`, `test_streamed_error_text_does_not_repeat_the_message`, `test_streaming_usage_feeds_the_manager`, `test_trim_keeps_recent_and_small`, `test_trim_keeps_results_the_model_has_not_seen`, `test_trimming_waits_until_the_history_is_near_the_limit` |
+| `lessons/08-context/tests/test_context.py` | 28 tests: `test_agent_compacts_when_over_threshold`, `test_agent_trims_old_tool_results_permanently`, `test_agent_without_context_never_compacts`, `test_compact_keeps_the_history_when_the_summary_is_empty`, `test_compact_keeps_tool_pairs`, `test_compact_merges_into_user_message`, `test_compact_shape`, `test_compact_with_nothing_to_summarize_makes_no_call`, `test_compact_without_system_message`, `test_console_events_print_compaction`, `test_context_overflow_retry`, `test_context_overflow_twice_errors`, `test_error_text_does_not_repeat_the_body`, `test_estimate_tokens`, `test_live_overflow_message`, `test_needs_compaction_uses_usage_then_estimate`, `test_new_results_are_counted_when_old_ones_are_trimmed`, `test_other_bad_requests_are_not_retried`, `test_overflow_cuts_large_results_that_are_too_recent_to_summarize`, `test_overflow_is_detected_in_the_body_not_just_str`, `test_overflow_while_streaming_is_retried`, `test_overflow_without_context_manager_is_an_error`, `test_split_never_on_tool_message`, `test_streamed_error_text_does_not_repeat_the_message`, `test_streaming_usage_feeds_the_manager`, `test_trim_keeps_recent_and_small`, `test_trim_keeps_results_the_model_has_not_seen`, `test_trimming_waits_until_the_history_is_near_the_limit` |
 
 </details>
 
@@ -161,6 +161,7 @@ The test checks each request in turn:
 - **`test_compact_keeps_tool_pairs`**: for every `keep` from 1 to 11, every remaining `tool` message answers a call that's still there.
 - **`test_compact_without_system_message`**: with no system message, the summary becomes message 0.
 - **`test_compact_with_nothing_to_summarize_makes_no_call`**: if everything is "recent", nothing changes. The fake's empty script proves no request was made.
+- **`test_compact_keeps_the_history_when_the_summary_is_empty`**: the model answers with no text (`None`, an empty string, or only spaces). The history must come back unchanged, not with its old part replaced by nothing.
 
 ## When to compact
 
