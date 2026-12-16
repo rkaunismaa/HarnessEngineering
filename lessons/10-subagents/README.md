@@ -57,6 +57,7 @@ New: `agent/tools/subagent.py`. Changed: `agent/tools/registry.py`, `agent/tools
 - Results:
   - `stop_reason == "done"`: `truncate(final_text, SUBAGENT_MAX_ANSWER)`.
   - `"max_turns"`: `f"Subagent stopped after {SUBAGENT_MAX_TURNS} turns without finishing."`
+  - `"truncated"`: the text that arrived, cut the same way, then `f"\n[{error}]"`, so the parent knows the answer isn't whole.
   - `"interrupted"`: raise `KeyboardInterrupt` again, so that Ctrl-C ends the parent's turn too.
   - anything else: `f"Error: subagent failed: {error}"`, with the `Agent`'s own error message.
 - The parent's registry still applies its usual validation: a call without `task` gives `Error: missing required parameter 'task'`.

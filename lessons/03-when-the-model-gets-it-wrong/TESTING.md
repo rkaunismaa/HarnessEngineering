@@ -1,6 +1,6 @@
 # How the lesson 3 tests work
 
-Against the reference solution: 27 passed, 1 skipped (the live test). The count includes four runs of one parametrized test. The live test passes too with `--live` (4.6 s against the 4B in Ollama).
+Against the reference solution: 31 passed, 1 skipped (the live test). The count includes four runs of one parametrized test and two of another. The live test passes too with `--live` (4.6 s against the 4B in Ollama).
 
 ```
 uv run pytest lessons/03-when-the-model-gets-it-wrong
@@ -29,7 +29,7 @@ The test helpers come from:
 
 | Test file | Tests |
 |---|---|
-| `lessons/03-when-the-model-gets-it-wrong/tests/test_errors.py` | 25 tests: `test_api_error_mid_session_keeps_history_valid`, `test_arguments_not_object`, `test_bad_json`, `test_bad_json_exact_message`, `test_bool_is_not_integer`, `test_connection_error`, `test_dispatch_never_raises_on_real_tools`, `test_error_fed_back_and_model_recovers`, `test_error_results_are_truncated`, `test_live_4b_failures`, `test_loop_detection`, `test_loop_detection_applies_to_failing_calls`, `test_loop_detection_counts_within_one_reply`, `test_loop_detection_needs_consecutive_calls`, `test_max_turns`, `test_max_turns_default_is_50`, `test_max_turns_keeps_history_valid`, `test_missing_required`, `test_several_errors_joined`, `test_tool_exception`, `test_unknown_param`, `test_unknown_tool`, `test_unknown_tool_lists_all_names`, `test_validate_args_types`, `test_wrong_type` |
+| `lessons/03-when-the-model-gets-it-wrong/tests/test_errors.py` | 28 tests: `test_api_error_mid_session_keeps_history_valid`, `test_arguments_not_object`, `test_ask_says_when_the_answer_was_cut_off`, `test_bad_json_exact_message`, `test_bad_json`, `test_bool_is_not_integer`, `test_complete_tool_calls_still_run_at_a_token_limit`, `test_connection_error`, `test_dispatch_never_raises_on_real_tools`, `test_error_fed_back_and_model_recovers`, `test_error_results_are_truncated`, `test_live_4b_failures`, `test_loop_detection_applies_to_failing_calls`, `test_loop_detection_counts_within_one_reply`, `test_loop_detection_needs_consecutive_calls`, `test_loop_detection`, `test_max_turns_default_is_50`, `test_max_turns_keeps_history_valid`, `test_max_turns`, `test_missing_required`, `test_reply_cut_off_at_a_token_limit`, `test_several_errors_joined`, `test_tool_exception`, `test_unknown_param`, `test_unknown_tool_lists_all_names`, `test_unknown_tool`, `test_validate_args_types`, `test_wrong_type` |
 
 </details>
 
@@ -199,6 +199,14 @@ The fake can *raise* instead of reply. A scripted `connection_error()` or `bad_r
 
 - **`test_connection_error`**: the solution returned `TurnResult(final_text='', stop_reason='error', turns=0, ..., error='Model request failed: Connection error.')`, and the history was just `[{'role': 'user', 'content': 'hi'}]`. Then the test gives the *same* agent a working client and runs again. It works, with roles `user, user, assistant`. A failed request doesn't break the session.
 - **`test_api_error_mid_session_keeps_history_valid`**: request 1 works and its tool runs; request 2 fails with a 400 "context too long". The run stops with that text in `error` and `turns == 1`, and the history ends with the `tool` message, which is still a valid history.
+
+## Replies that were cut off
+
+A server can stop a reply before the model has finished, at a token limit or when the context window is full. It says so with `finish_reason: "length"`. The fake does the same with `reply(..., finish_reason="length")`.
+
+- **`test_reply_cut_off_at_a_token_limit`** runs twice: with half an answer, and with no text at all. Both must end with `stop_reason == "truncated"`, keep whatever text arrived, and say "cut off" in `error`. The same agent then answers the next message as usual.
+- **`test_complete_tool_calls_still_run_at_a_token_limit`**: if the tool call arrived whole, it runs.
+- **`test_ask_says_when_the_answer_was_cut_off`**: `ask` prints the partial answer to stdout and the reason to stderr, and returns 1.
 
 ## The live test
 

@@ -54,6 +54,8 @@ def make_subagent_tool(client, model: str, tools: ToolRegistry, *,
             raise KeyboardInterrupt  # Ctrl-C is meant for the parent's turn too
         if result.stop_reason == "max_turns":
             return f"Subagent stopped after {SUBAGENT_MAX_TURNS} turns without finishing."
+        if result.stop_reason == "truncated":
+            return f"{truncate(result.final_text, SUBAGENT_MAX_ANSWER)}\n[{result.error}]"
         if result.stop_reason != "done":
             return f"Error: subagent failed: {result.error or result.stop_reason}"
         return truncate(result.final_text, SUBAGENT_MAX_ANSWER)

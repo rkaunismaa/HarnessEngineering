@@ -9,10 +9,10 @@ To run this solution without touching your own `agent/` folder, run commands fro
 | File | Lesson 7 | Lesson 8 | Status |
 |---|---|---|---|
 | `agent/context.py` | | 165 lines | **new**: estimating tokens, trimming old results, summarising the history, and the `ContextManager` that decides when |
-| `agent/loop.py` | 200 lines | 251 lines | **changed**: makes room before a request when the history is near the limit; compacts and retries once if the server says it's too long |
+| `agent/loop.py` | 208 lines | 259 lines | **changed**: makes room before a request when the history is near the limit; compacts and retries once if the server says it's too long |
 | `agent/events.py` | 18 lines | 21 lines | **changed**: an `on_compact` event |
-| `agent/cli.py` | 105 lines | 110 lines | **changed**: shows a line when the history is compacted |
-| `agent/__main__.py` | 144 lines | 146 lines | **changed**: every agent gets a `ContextManager` for the configured window |
+| `agent/cli.py` | 107 lines | 112 lines | **changed**: shows a line when the history is compacted |
+| `agent/__main__.py` | 147 lines | 149 lines | **changed**: every agent gets a `ContextManager` for the configured window |
 | everything else | | | unchanged |
 
 ## What lesson 7 could do, and what it couldn't

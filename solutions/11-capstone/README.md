@@ -10,7 +10,7 @@ To run this solution without touching your own `agent/` folder, use `uv run pyth
 |---|---|---|---|
 | `agent/headless.py` | | 77 lines | **new**: run one task with nobody at the keyboard, and report what happened |
 | `agent/eval.py` | | 70 lines | **new**: run a task many times on fresh copies of a project, check each, and count |
-| `agent/__main__.py` | 171 lines | 286 lines | **changed**: the `run` and `eval` commands |
+| `agent/__main__.py` | 174 lines | 289 lines | **changed**: the `run` and `eval` commands |
 | everything else | | | unchanged |
 
 **Nothing inside the agent changed.** The loop, the tools, the policy, the sandbox and the context manager are lesson 10's. The capstone is about *driving* the agent and *measuring* it.

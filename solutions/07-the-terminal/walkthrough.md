@@ -53,16 +53,16 @@ The requests carry no `temperature` and no `seed`, so LM Studio picks each token
 
 ## The code at a glance
 
-Seventeen files, about 1,540 lines, plus an `agent/__init__.py` that holds only a docstring.
+Seventeen files, about 1,550 lines, plus an `agent/__init__.py` that holds only a docstring.
 
 | File | Lines | What's in it | Changed since lesson 6? | Used in step |
 |---|---|---|---|---|
 | `agent/stream.py` | 70 | `_Partial`, `accumulate` | **new** | 4 to 11 |
 | `agent/events.py` | 18 | `AgentEvents` | **new** | 2 to 11 |
-| `agent/cli.py` | 105 | `preview`, `ConsoleEvents`, `chat_loop` | **new** | 2 to 12 |
-| `agent/loop.py` | 200 | `Agent` (now with `events`, `stream`, `_ask_model`, `_request_stream`, `_repair_history`) | **yes** | 2 to 11 |
+| `agent/cli.py` | 107 | `preview`, `ConsoleEvents`, `chat_loop` | **new** | 2 to 12 |
+| `agent/loop.py` | 208 | `Agent` (now with `events`, `stream`, `_ask_model`, `_request_stream`, `_repair_history`) | **yes** | 2 to 11 |
 | `agent/log.py` | 61 | `format_entry` reads streamed entries | **yes** | 4, 10 |
-| `agent/__main__.py` | 144 | `_build_agent`, `_chat`, `_add_agent_options` | **yes** | 1, 2 |
+| `agent/__main__.py` | 147 | `_build_agent`, `_chat`, `_add_agent_options` | **yes** | 1, 2 |
 | `agent/tools/shell.py` | 90 | `run_shell` | **yes**: Ctrl-C stops the command | 9 |
 | everything else | 840 | the other tools, permissions, sandbox, prompt, config, client | no | 4 to 9 |
 
@@ -278,6 +278,8 @@ def chat_loop(agent: Agent, events: ConsoleEvents, console: Console,
         elif result.stop_reason == "max_turns":
             console.print(f"[yellow]Stopped after {result.turns} requests without a final "
                           "answer.[/yellow]")
+        elif result.stop_reason == "truncated":
+            console.print(f"[yellow]{escape(result.error or '')}[/yellow]")
         console.print(f"[dim]({result.usage.prompt_tokens} prompt + "
                       f"{result.usage.completion_tokens} completion tokens)[/dim]")
 ```
@@ -288,6 +290,7 @@ The line isn't a command, so it goes to `agent.run`.
 
 - **One `Agent` for the whole session.** `run` adds to `self.messages` and never clears it, so each line you type continues the conversation. That has been true since lesson 1. `ask` just never called `run` twice.
 - **An error doesn't end the session.** It's printed, and you get the prompt back.
+- **A reply that was cut off says so.** `_request_stream` keeps the stream's finish reason in `self._finish_reason`, and `run` returns `"truncated"` when it's `"length"` ([lesson 3](../03-when-the-model-gets-it-wrong/walkthrough.md#when-the-answer-is-cut-off-stop_reasontruncated) explains when that happens). The text stays in the history, so you can type `go on`.
 - **`read_input` can be replaced**, so tests can run a whole session from a list of lines.
 
 ### 3a. `run`, with a way out
@@ -312,6 +315,9 @@ def run(self, user_message: str) -> TurnResult:
                 usage += turn_usage
             self.messages.append(message)
             if not tool_calls:
+                if self._finish_reason == "length":
+                    return TurnResult(message["content"] or "", "truncated", turns, usage,
+                                      CUT_OFF)
                 return TurnResult(message["content"] or "", "done", turns, usage)
             for tc in tool_calls:
                 self.messages.append({"role": "tool", "tool_call_id": tc.id,
@@ -466,6 +472,7 @@ def _request_stream(self):
                                      "usage": None, "finish_reason": None},
                             time.monotonic() - start)
         raise
+    self._finish_reason = finish
     if self.log:
         self.log.record(kwargs, {"streamed": True, "message": message,
                                  "usage": None if usage is None else vars(usage),
@@ -4380,6 +4387,7 @@ After it runs, every call has a result, whenever you pressed Ctrl-C. So the next
 | `/exit`, `/quit` or Ctrl-D | nothing | nothing more: the session ends |
 | a turn stopped by Ctrl-C | `hi` | `Interrupted.`, then the token line |
 | a turn that failed | `hi` | the error, such as `Model request failed: boom`, then the token line |
+| a reply that was cut off | `hi` | `The model's reply was cut off: it reached a token limit, or the context window is full.`, then the token line |
 | a turn that used all 50 requests | `hi` | `Stopped after 50 requests without a final answer.`, then the token line |
 
 Anything that starts with `/` stays in the terminal. A mistyped command costs no tokens, but a question that starts with `/`, such as `/etc/hosts: what is it?`, isn't sent either.

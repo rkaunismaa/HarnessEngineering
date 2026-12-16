@@ -24,6 +24,8 @@ from .workspace import Workspace
 LOOP_THRESHOLD = 3
 LOOP_MESSAGE = ("Error: you have made this exact call "
                 f"{LOOP_THRESHOLD} times in a row. Try a different approach.")
+CUT_OFF = ("The model's reply was cut off: it reached a token limit, or the context window is "
+           "full.")
 DENIED_BY_RULE = "Error: this call is blocked by a deny rule."
 DENIED_BY_USER = "Error: the user denied this tool call."
 NO_APPROVER = "Error: this call needs approval but no approver is available."
@@ -33,7 +35,7 @@ INTERRUPTED = "Error: interrupted by the user."
 @dataclass
 class TurnResult:
     final_text: str
-    stop_reason: str  # "done", "max_turns", "error" or "interrupted"
+    stop_reason: str  # "done", "max_turns", "error", "interrupted" or "truncated"
     turns: int
     usage: Usage
     error: str | None = None
@@ -61,6 +63,7 @@ class Agent:
         self.max_turns = max_turns
         self._last_call: tuple[str, str] | None = None
         self._repeats = 0
+        self._finish_reason: str | None = None  # of the latest reply
         self.messages: list[dict] = []
         if system:
             self.messages.append({"role": "system", "content": system})
@@ -81,6 +84,9 @@ class Agent:
                     usage += turn_usage
                 self.messages.append(message)
                 if not tool_calls:
+                    if self._finish_reason == "length":
+                        return TurnResult(message["content"] or "", "truncated", turns, usage,
+                                          CUT_OFF)
                     return TurnResult(message["content"] or "", "done", turns, usage)
                 for tc in tool_calls:
                     self.messages.append({"role": "tool", "tool_call_id": tc.id,
@@ -172,6 +178,7 @@ class Agent:
                   "tools": self.tools.schemas(), **self.sampling}
         start = time.monotonic()
         completion = self.client.chat.completions.create(**kwargs)
+        self._finish_reason = completion.choices[0].finish_reason
         if self.log:
             self.log.record(kwargs, completion.model_dump(), time.monotonic() - start)
         return completion
@@ -193,6 +200,7 @@ class Agent:
                                          "usage": None, "finish_reason": None},
                                 time.monotonic() - start)
             raise
+        self._finish_reason = finish
         if self.log:
             self.log.record(kwargs, {"streamed": True, "message": message,
                                      "usage": None if usage is None else vars(usage),

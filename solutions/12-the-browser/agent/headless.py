@@ -39,7 +39,7 @@ class RunReport:
     duration_s: float
     log_path: Path | None
     verified: bool | None  # the last automatic check passed; None: no check ran
-    error: str | None = None  # why, when the stop reason is "error"
+    error: str | None = None  # why, for "error" and "truncated"
     trace_path: Path | None = None  # the browser trace, if one was written
     browser_blocked: list[str] = field(default_factory=list)  # requests the allowlist stopped
 

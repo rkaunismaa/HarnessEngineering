@@ -9,7 +9,7 @@ To run this solution without touching your own `agent/` folder, run commands fro
 | File | Lesson 5 | Lesson 6 | Status |
 |---|---|---|---|
 | `agent/prompt.py` | | 83 lines | **new**: builds the system prompt from parts |
-| `agent/__main__.py` | 117 lines | 120 lines | **changed**: `ask` passes the system prompt to the `Agent` |
+| `agent/__main__.py` | 120 lines | 123 lines | **changed**: `ask` passes the system prompt to the `Agent` |
 | everything else | | | unchanged |
 
 The smallest change in the course, in lines of code. `Agent` has accepted a `system` argument since lesson 1, and put it first in `self.messages`. Nothing passed one until now.

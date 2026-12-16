@@ -53,9 +53,10 @@ Because this covers every exception, the lesson 2 tools that still raised (for e
 - `Agent(..., max_turns: int = 50)`. `max_turns` counts model requests within one `run()`. When the limit is reached without a final answer, return `TurnResult(final_text="", stop_reason="max_turns", ...)`. Every tool call already made has its result in `messages`, so the history stays valid.
 - `LOOP_THRESHOLD = 3`. Within one `run()`, when the same `(name, raw_arguments)` is requested for the 3rd consecutive time (counting calls inside a single reply too), do not execute it. The result is `"Error: you have made this exact call 3 times in a row. Try a different approach."` A 4th identical call gets the same message. Any different call resets the count.
 - Any `openai.APIError` from `create` (this includes connection errors, which are a subclass) ends the run with `stop_reason="error"` and `error=f"Model request failed: {exc}"`, `final_text=""`. Nothing is appended for the failed request: the history still ends with the user message (or the last tool result), so the same agent can `run` again once the server is back. `turns` counts only requests that succeeded.
+- A reply without tool calls whose `finish_reason` is `"length"` was cut off before the model had finished. Return `stop_reason="truncated"`, the text that did arrive as `final_text`, and `error=CUT_OFF`, where `CUT_OFF` is `"The model's reply was cut off: it reached a token limit, or the context window is full."` The reply stays in the history, so you can ask the model to go on. If a reply with `finish_reason="length"` does have tool calls, handle them as usual: a half-written one fails the JSON check.
 
 **`agent/__main__.py`**
-- `ask` prints `error` (or a short note for `max_turns`) to stderr and exits with 1 instead of printing an empty answer.
+- `ask` prints `error` (or a short note for `max_turns`) to stderr and exits with 1 instead of printing an empty answer. For `truncated` it prints the partial answer to stdout first, then `error` to stderr, and exits with 1.
 
 ## Tests
 
@@ -260,10 +261,13 @@ if result.stop_reason == "max_turns":
     print(f"Stopped after {result.turns} requests without a final answer.", file=sys.stderr)
     return 1
 print(result.final_text)
+if result.stop_reason == "truncated":
+    print(result.error, file=sys.stderr)
+    return 1
 return 0
 ```
 
-It's `"done"`, so the answer goes to stdout and the exit status is **0**. `"done"` means the model stopped calling tools and gave an answer. It doesn't mean the task succeeded: here the honest answer is "the file isn't there", and that's a good outcome. Only `error` and `max_turns` mean the harness itself didn't get to an answer.
+It's `"done"`, so the answer goes to stdout and the exit status is **0**. `"done"` means the model stopped calling tools and gave an answer. It doesn't mean the task succeeded: here the honest answer is "the file isn't there", and that's a good outcome. Only `error`, `max_turns` and `truncated` mean the harness itself didn't get to a whole answer.
 
 `uv run python -m agent log` shows the four requests:
 
@@ -329,7 +333,7 @@ A `max_turns` stop looks similar from outside: nothing on stdout, `Stopped after
 | **error result** | An `Error: ...` string returned as a tool's result, so the model can read what went wrong. |
 | **`_dispatch` checks** | Unknown tool, bad JSON, not an object, `validate_args`, then the tool itself inside `try`. The first failure becomes the result. |
 | **loop guard** | The check in `_run_tool_call` that refuses a third identical call in a row with `LOOP_MESSAGE`. |
-| **`stop_reason`** | Why `run` returned: `done` (the model answered), `max_turns` (the request limit was hit), or `error` (a request to the server failed). |
+| **`stop_reason`** | Why `run` returned: `done` (the model answered), `max_turns` (the request limit was hit), `error` (a request to the server failed), or `truncated` (the answer was cut off at a token limit). |
 | **exit status** | The number a program gives the shell when it ends: 0 for success, anything else for failure. `echo $?` prints it. |
 | **stderr** | The second output stream, meant for errors. It shows in the terminal but isn't captured by `> file`. |
 

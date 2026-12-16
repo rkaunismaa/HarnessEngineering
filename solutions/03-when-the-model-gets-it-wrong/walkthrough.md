@@ -50,12 +50,12 @@ To check your code against this page, compare **request 1**, not the route. It's
 
 To see what each new function gives back for different inputs, look at [What the new functions return](#what-the-new-functions-return), near the end of this page.
 
-Eleven files, about 740 lines, plus an `agent/__init__.py` that holds only a docstring.
+Eleven files, about 750 lines, plus an `agent/__init__.py` that holds only a docstring.
 
 | File | Lines | What's in it | Changed since lesson 2? | Used in step |
 |---|---|---|---|---|
-| `agent/__main__.py` | 93 | `main`, `build_parser`, `_ask`, `_log`, `_smoke`, `_confirm_bash` | **yes**: `ask` reports failures on stderr and exits with 1 | 1, 2, 9, failures |
-| `agent/loop.py` | 85 | `TurnResult`, `Agent`, `LOOP_THRESHOLD`, `LOOP_MESSAGE` | **yes**: request limit, loop guard, server errors caught | 2 to 9, failures |
+| `agent/__main__.py` | 96 | `main`, `build_parser`, `_ask`, `_log`, `_smoke`, `_confirm_bash` | **yes**: `ask` reports failures on stderr and exits with 1 | 1, 2, 9, failures |
+| `agent/loop.py` | 89 | `TurnResult`, `Agent`, `LOOP_THRESHOLD`, `LOOP_MESSAGE` | **yes**: request limit, loop guard, server errors caught | 2 to 9, failures |
 | `agent/tools/registry.py` | 96 | `Tool`, `ToolRegistry` (`dispatch`, `_dispatch`), `validate_args`, `truncate` | **yes**: `dispatch` never raises; arguments are checked against the schema | 5, 7 |
 | `agent/tools/files.py` | 142 | `read_file`, `list_files`, `search` | no | 5, 7 |
 | `agent/tools/shell.py` | 76 | `bash` | no | 2 |
@@ -114,6 +114,8 @@ def run(self, user_message: str) -> TurnResult:
         message = completion.choices[0].message
         self.messages.append(message_to_dict(message))
         if not message.tool_calls:                                            # step 9
+            if completion.choices[0].finish_reason == "length":               # NEW: "When the answer is cut off"
+                return TurnResult(message.content or "", "truncated", turns, usage, CUT_OFF)
             return TurnResult(message.content or "", "done", turns, usage)
         for tc in message.tool_calls:                                         # steps 5 and 7
             self.messages.append({"role": "tool", "tool_call_id": tc.id,
@@ -121,7 +123,7 @@ def run(self, user_message: str) -> TurnResult:
     return TurnResult("", "max_turns", turns, usage)                          # NEW: "When the model never finishes"
 ```
 
-There are now **three ways out** of `run`, one per `stop_reason`: `"done"` (the model answered), `"error"` (a request failed) and `"max_turns"` (the limit was reached). This run takes the first. The others are shown after step 9.
+There are now **four ways out** of `run`, one per `stop_reason`: `"done"` (the model answered), `"error"` (a request failed), `"max_turns"` (the limit was reached) and `"truncated"` (the answer was cut off). This run takes the first. The others are shown after step 9.
 
 ## Step 1. Python starts, and `argparse` reads the command
 
@@ -145,6 +147,9 @@ def _ask(args) -> int:
         print(f"Stopped after {result.turns} requests without a final answer.", file=sys.stderr)
         return 1
     print(result.final_text)
+    if result.stop_reason == "truncated":
+        print(result.error, file=sys.stderr)
+        return 1
     return 0
 ```
 
@@ -406,6 +411,8 @@ The `for` loop hands the call to `_run_tool_call`. There are now two layers betw
 LOOP_THRESHOLD = 3
 LOOP_MESSAGE = ("Error: you have made this exact call "
                 f"{LOOP_THRESHOLD} times in a row. Try a different approach.")
+CUT_OFF = ("The model's reply was cut off: it reached a token limit, or the context window is "
+           "full.")
 
 class Agent:
     ...
@@ -1207,6 +1214,7 @@ Back in `_ask` (step 2's code), `stop_reason` is checked before anything is prin
 
 - `"error"`: print `result.error` to **stderr**, return 1.
 - `"max_turns"`: print `Stopped after N requests without a final answer.` to stderr, return 1.
+- `"truncated"`: print what there is of the answer to stdout and `result.error` to stderr, return 1.
 - otherwise (`"done"`): print `final_text` to **stdout**, return 0.
 
 It's `"done"`, so the answer is printed and the exit status is **0**:
@@ -1342,6 +1350,29 @@ The limit is checked at the top of the loop, so the tools from the last reply ha
 
 **Why `max_turns` counts requests, not tool calls:** each request is one round trip, and it's requests that cost time and resend the whole history. One request can carry any number of calls.
 
+## When the answer is cut off: `stop_reason="truncated"`
+
+A server can stop a reply before the model has finished. It happens at a token limit, if one is set, or when the context window is full. The reply then has `finish_reason: "length"` instead of `"stop"`.
+
+This harness sets no limit itself, so for this test one was added through the sampling settings (`Agent(..., sampling={"max_tokens": 400})`), and the 27B was asked to count from 1 to 300, one number per line. Its last line was `11`, the first half of `110`:
+
+```python
+TurnResult(final_text="1\n2\n3\n...\n109\n11", stop_reason="truncated", turns=1,
+           usage=Usage(prompt_tokens=1141, completion_tokens=400),
+           error="The model's reply was cut off: it reached a token limit, or the context window is full.")
+```
+
+(The text is shortened here.) The first version of this code didn't look at `finish_reason`, and returned `"done"`. In a list of numbers you'd notice that the end is missing. In an explanation, you might not.
+
+**Two cases are worse, because nothing arrives at all:**
+
+- **The thinking used up the limit.** With `max_tokens=30`, the model was still reasoning when it was stopped. The answer was empty.
+- **A tool call was half written.** Asked to write a long file with `max_tokens=500`, the model was stopped inside the `write_file` call. LM Studio left the broken call out of the reply: no text, no tool calls, only `finish_reason: "length"`. The first version reported `"done"` although no file had been written.
+
+With streaming (lesson 7), the half-written call does arrive. Its arguments aren't valid JSON, so `_dispatch` refuses it, and the model gets `Error: arguments were not valid JSON (Unterminated string starting at). ...`.
+
+**The partial reply stays in the history**, so the same agent can be asked to go on.
+
 ## What LM Studio didn't let through
 
 The first attempt at this walkthrough asked the 27B to make five kinds of bad call, "exactly as written ... without correcting it":
@@ -1447,13 +1478,13 @@ So it catches a model that's stuck on one exact call, which is the common case. 
 | the model answers at once | `done` | `Hi` | 1 | `None` |
 | one tool call, then an answer | `done` | `Hi` | 2 | `None` |
 | the model's answer has no text | `done` | empty | 1 | `None` |
-| the answer is cut off at the server's token limit | **`done`** | `cut of` | 1 | `None` |
+| the answer is cut off at a token limit | `truncated` | `cut of` | 1 | `The model's reply was cut off: it reached a token limit, or the context window is full.` |
 | still calling tools at `max_turns=3` | `max_turns` | empty | 3 | `None` |
 | the server can't be reached | `error` | empty | 0 | `Model request failed: Connection error.` |
 | the second request is refused | `error` | empty | 1 | `Model request failed: ...` |
 
 - **`turns` counts only requests that were answered**, so a run that fails at once has 0.
-- **An answer that was cut off looks finished.** The loop doesn't look at the reply's `finish_reason`. You can see it in the log, as `finish=length`.
+- **An answer that was cut off still has its text.** It's the only row with both a `final_text` and an `error`. The log shows it as `finish=length`.
 
 **`_ask`**: what you and a script see:
 
@@ -1462,6 +1493,7 @@ So it catches a model that's stuck on one exact call, which is the common case. 
 | `done` | `0` | `Hi` | nothing |
 | `error` | `1` | nothing | `Model request failed: Connection error.` |
 | `max_turns` | `1` | nothing | `Stopped after 50 requests without a final answer.` |
+| `truncated` | `1` | the part that arrived | `The model's reply was cut off: it reached a token limit, or the context window is full.` |
 
 ## If something goes wrong
 
@@ -1495,7 +1527,7 @@ These are the terms new in this walkthrough. The [lesson 1](../01-the-loop/walkt
 | **`validate_args`** | Checks a call's arguments against the tool's own JSON schema: missing required parameters, unknown parameters, wrong types. |
 | **loop guard** | The check in `_run_tool_call` that refuses the third identical `(name, arguments)` call in a row with `LOOP_MESSAGE`. |
 | **`max_turns`** | The most requests one `run` may make (50 by default). Reaching it returns `stop_reason="max_turns"`. |
-| **`stop_reason`** | Why `run` returned: `done` (the model answered), `error` (a request failed) or `max_turns` (the limit was reached). |
+| **`stop_reason`** | Why `run` returned: `done` (the model answered), `error` (a request failed), `max_turns` (the limit was reached) or `truncated` (the answer was cut off). |
 | **`openai.APIError`** | The base class of every error the `openai` library raises for a failed request: connection errors, timeouts and HTTP errors like `400`. |
 | **exit status** | The number a program gives the shell when it ends: 0 for success, anything else for failure. `echo $?` prints it. |
 | **stderr** | The output stream for errors. It shows in the terminal but isn't captured by `> file`. |

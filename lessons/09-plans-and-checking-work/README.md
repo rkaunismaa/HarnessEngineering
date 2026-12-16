@@ -58,6 +58,7 @@ New: `agent/tools/todo.py`. Changed: `agent/workspace.py`, `agent/tools/registry
 - Failures are counted per `run()`, so each user message gets a fresh budget. Requests made after a failed check count toward `turns` and `max_turns`. If `max_turns` runs out after a failed check, the result is `"max_turns"` with `verified=False`.
 - `verify_unchanged: bool = True` is another argument. When it's `False`, the check is skipped (and `verified` stays `None`) if no tool that can change things, meaning one without `read_only`, has run since the start of this `run()`.
 - If the run ends with an error or an interrupt after a failed check, `verified` is still `False`.
+- A reply that was cut off (`"truncated"`, lesson 3) isn't checked, because the model hadn't finished. `verified` keeps the result of the last check, or `None`.
 - `TurnResult` gains `verified: bool | None = None`. It has a default so older constructions still work.
 
 **`AgentEvents.on_verify(passed: bool, output: str)`**: does nothing by default. The chat UI prints `Check passed.` or `Check failed:` and a preview of the output. It also prints the full result of `todo_write` (instead of a three-line preview), so the list is visible as it changes.

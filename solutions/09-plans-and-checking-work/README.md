@@ -12,11 +12,11 @@ To run this solution without touching your own `agent/` folder, run commands fro
 | `agent/tools/registry.py` | 96 lines | 119 lines | **changed**: `validate_args` understands `enum` and arrays of objects |
 | `agent/tools/__init__.py` | 23 lines | 25 lines | **changed**: registers `todo_write` |
 | `agent/workspace.py` | 71 lines | 72 lines | **changed**: holds the plan, `ws.todos` |
-| `agent/loop.py` | 247 lines | 276 lines | **changed**: an optional check before "done" is accepted |
-| `agent/__main__.py` | 146 lines | 167 lines | **changed**: `--verify COMMAND` |
+| `agent/loop.py` | 259 lines | 288 lines | **changed**: an optional check before "done" is accepted |
+| `agent/__main__.py` | 149 lines | 170 lines | **changed**: `--verify COMMAND` |
 | `agent/prompt.py` | 83 lines | 85 lines | **changed**: two more tool rules: plan with `todo_write`, run the tests |
 | `agent/events.py` | 21 lines | 24 lines | **changed**: an `on_verify` event |
-| `agent/cli.py` | 110 lines | 124 lines | **changed**: shows the plan, and each check's result |
+| `agent/cli.py` | 112 lines | 126 lines | **changed**: shows the plan, and each check's result |
 | everything else | | | unchanged |
 
 Two independent features, each touching several files: **a plan the model keeps**, and **a check the harness runs**.
@@ -91,7 +91,7 @@ elif expected == "object" and "properties" in spec:
 
 ### `agent/loop.py` (changed): a check before "done"
 
-`Agent` takes two new arguments: `verify`, a function returning `(passed, output)`, and `max_verify_attempts` (default 2). When a reply has no tool calls:
+`Agent` takes two new arguments: `verify`, a function returning `(passed, output)`, and `max_verify_attempts` (default 2). When a reply has no tool calls, and wasn't cut off (lesson 3):
 
 ```python
 if self.verify is None or not (self.verify_unchanged or self._acted):

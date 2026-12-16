@@ -81,16 +81,16 @@ Then:
 
 To see what each new function gives back for different inputs, look at [What the new functions return](#what-the-new-functions-return), near the end of this page.
 
-Nineteen files, about 1,910 lines, plus an `agent/__init__.py` that holds only a docstring.
+Nineteen files, about 1,920 lines, plus an `agent/__init__.py` that holds only a docstring.
 
 | File | Lines | What's in it | Changed since lesson 8? | Used in step |
 |---|---|---|---|---|
 | `agent/tools/todo.py` | 51 | `todo_write`, `render` | **new** | 4, 7, 8 |
 | `agent/tools/registry.py` | 119 | `validate_args`, `_check_value` | **yes**: looks inside lists and objects | 4 |
-| `agent/loop.py` | 276 | `Agent.run`, now with `verify` | **yes**: the check | 10, 14 |
-| `agent/__main__.py` | 167 | `_make_verify`, `--verify` | **yes** | 1, 2 |
+| `agent/loop.py` | 288 | `Agent.run`, now with `verify` | **yes**: the check | 10, 14 |
+| `agent/__main__.py` | 170 | `_make_verify`, `--verify` | **yes** | 1, 2 |
 | `agent/prompt.py` | 85 | two more rules | **yes** | 2 |
-| `agent/cli.py`, `agent/events.py` | 148 | print the plan and the check's result | **yes** | 4, 10 |
+| `agent/cli.py`, `agent/events.py` | 150 | print the plan and the check's result | **yes** | 4, 10 |
 | `agent/workspace.py`, `agent/tools/__init__.py` | 97 | `ws.todos`; registers the tool | **yes**: one or two lines each | 2 |
 | everything else | 950 | the other tools, permissions, sandbox, context, streaming | no | |
 
@@ -3328,6 +3328,9 @@ def run(self, user_message: str) -> TurnResult:
                 usage += turn_usage
             self.messages.append(message)
             if not tool_calls:
+                if self._finish_reason == "length":  # not finished, so nothing to check
+                    return TurnResult(message["content"] or "", "truncated", turns, usage,
+                                      CUT_OFF, verified)
                 if self.verify is None or not (self.verify_unchanged or self._acted):
                     return TurnResult(message["content"] or "", "done", turns, usage)
                 verified, output = self.verify()
@@ -5831,6 +5834,7 @@ How a run can end, and what it reports:
 | the check passes | `done` | `True` | `Check passed.` |
 | the check fails twice | `done` | `False` | `chat`: `Stopped: the check still fails.` `ask`: `The automatic check still fails.`, and exit code 1 |
 | a check fails, then the server fails or you press Ctrl-C | `error` or `interrupted` | `False` | the error, or `Interrupted.` |
+| the reply is cut off | `truncated` | `None`, or `False` if an earlier check failed | the part that arrived, and a message that it was cut off |
 | `chat`, and the agent changed nothing | `done` | `None` | just the answer |
 
 The first version of this code got three of these wrong, and they're easy mistakes to make in your own:
@@ -5892,6 +5896,7 @@ A mistyped check looks like a check that failed, and the model is told to fix th
 | it fails, then passes | 2 | `True` | user, assistant, **user**, assistant |
 | it fails twice | 2 | `False` | user, assistant, **user**, assistant |
 | it fails three times, with `max_verify_attempts=3` | 3 | `False` | user, assistant, **user**, assistant, **user**, assistant |
+| the reply is cut off | 0 | `None` | user, assistant |
 | it fails, then the server fails | 1 | `False` | user, assistant, **user** |
 | `chat`: the model only read files | 0 | `None` | user, assistant, tool, assistant |
 | `chat`: the model only wrote a plan | 0 | `None` | user, assistant, tool, assistant: a plan doesn't change the project |

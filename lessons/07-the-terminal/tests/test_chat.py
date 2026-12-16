@@ -108,3 +108,10 @@ def test_reasoning_and_text_are_on_separate_lines(tmp_path):
     _, out, _ = run_chat(tmp_path, [reply(content="the answer", reasoning="the thinking")],
                          ["hello", "/exit"])
     assert "the thinking\nthe answer" in out.replace("\r", "")
+
+
+def test_chat_says_when_the_reply_was_cut_off(tmp_path):
+    _, out, _ = run_chat(tmp_path, [reply(content="The answer is", finish_reason="length")],
+                         ["2 + 2?", "/exit"])
+    assert "The answer is" in out
+    assert "cut off" in out

@@ -255,6 +255,40 @@ def test_api_error_mid_session_keeps_history_valid(tmp_path):
     assert result.turns == 1
 
 
+@pytest.mark.parametrize("text, final", [("The answer is", "The answer is"), (None, "")])
+def test_reply_cut_off_at_a_token_limit(tmp_path, text, final):
+    agent, client = make_agent(tmp_path, [reply(content=text, finish_reason="length"),
+                                          reply(content="Four.")])
+    result = agent.run("2 + 2?")
+    assert result.stop_reason == "truncated"
+    assert result.final_text == final  # what did arrive
+    assert "cut off" in result.error
+    assert result.turns == 1 and len(client.requests) == 1
+    # the next message works as usual
+    result = agent.run("go on")
+    assert (result.stop_reason, result.final_text, result.error) == ("done", "Four.", None)
+
+
+def test_complete_tool_calls_still_run_at_a_token_limit(tmp_path):
+    (tmp_path / "a.txt").write_text("hello\n")
+    agent, _ = make_agent(tmp_path, [
+        reply(tool_calls=[call("read_file", {"path": "a.txt"})], finish_reason="length"),
+        reply(content="done")])
+    assert agent.run("go").stop_reason == "done"
+    assert "hello" in tool_results(agent)[0]
+
+
+def test_ask_says_when_the_answer_was_cut_off(tmp_path, monkeypatch, capsys):
+    import agent.__main__ as cli
+    client = FakeClient([reply(content="The answer is", finish_reason="length")])
+    monkeypatch.setattr(cli, "make_client", lambda config: client)
+    monkeypatch.setenv("AGENT_LOG_DIR", str(tmp_path / "logs"))
+    assert cli.main(["ask", "2 + 2?", "--root", str(tmp_path)]) == 1
+    out = capsys.readouterr()
+    assert "The answer is" in out.out
+    assert "cut off" in out.err
+
+
 @pytest.mark.live
 def test_live_4b_failures(tmp_path):
     from agent.client import make_client
@@ -275,7 +309,7 @@ def test_live_4b_failures(tmp_path):
                       make_default_tools(Workspace(tmp_path), confirm_bash=lambda c: False),
                       max_turns=10)
         result = agent.run(prompt)
-        assert result.stop_reason in {"done", "max_turns", "error"}
+        assert result.stop_reason in {"done", "max_turns", "error", "truncated"}
         print(f"\nPROMPT: {prompt}\n  stop_reason={result.stop_reason} turns={result.turns}")
         for m in agent.messages:
             if m["role"] == "assistant" and m.get("tool_calls"):

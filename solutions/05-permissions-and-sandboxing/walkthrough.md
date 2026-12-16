@@ -70,8 +70,8 @@ Thirteen files, about 1,160 lines, plus an `agent/__init__.py` that holds only a
 | `agent/permissions.py` | 104 | `Decision`, `Approver`, `SHELL_OPERATORS`, `KEY_ARGUMENT`, `rule_matches`, `has_shell_operator`, `PermissionPolicy` | **new** | 2, 4 to 10 |
 | `agent/sandbox.py` | 71 | `SandboxConfig`, `build_bwrap_argv`, `sandbox_available` | **new** | 2, 5, 6 |
 | `agent/workspace.py` | 71 | `Workspace` (now with `sandbox` and `contains`), `PathOutsideProject`, `FileTracker` | **yes**: `resolve` refuses paths outside the project | 2, 4, 7 to 9 |
-| `agent/loop.py` | 128 | `Agent` (now with `permissions`, `approver`, `workspace`), `_permission_refusal` | **yes**: the permission check | 2, 4 to 11 |
-| `agent/__main__.py` | 117 | `_ask`, `_approve`, `build_parser` (new `--sandbox` and `--allow`) | **yes** | 1, 2, 6, 8, 10, 12 |
+| `agent/loop.py` | 132 | `Agent` (now with `permissions`, `approver`, `workspace`), `_permission_refusal` | **yes**: the permission check | 2, 4 to 11 |
+| `agent/__main__.py` | 120 | `_ask`, `_approve`, `build_parser` (new `--sandbox` and `--allow`) | **yes** | 1, 2, 6, 8, 10, 12 |
 | `agent/tools/shell.py` | 88 | `run_shell` (public now), `bash` | **yes**: runs inside bubblewrap; cleans up background jobs | 5, 6 |
 | `agent/tools/files.py` | 246 | the five file tools, `_inside_project`, `_files_under` | **yes**: outside paths become an error result | 4, 7 to 9 |
 | `agent/tools/__init__.py`, `registry.py` | 119 | `make_default_tools`, `ToolRegistry`, `validate_args` | no | |

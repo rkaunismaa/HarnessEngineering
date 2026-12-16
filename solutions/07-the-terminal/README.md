@@ -10,10 +10,10 @@ To run this solution without touching your own `agent/` folder, run commands fro
 |---|---|---|---|
 | `agent/stream.py` | | 70 lines | **new**: assembles a streamed reply into one message |
 | `agent/events.py` | | 18 lines | **new**: the callbacks the loop reports progress through |
-| `agent/cli.py` | | 105 lines | **new**: the interactive terminal, `python -m agent chat` |
-| `agent/loop.py` | 128 lines | 200 lines | **changed**: streaming, events, and a safe stop on Ctrl-C |
+| `agent/cli.py` | | 107 lines | **new**: the interactive terminal, `python -m agent chat` |
+| `agent/loop.py` | 132 lines | 208 lines | **changed**: streaming, events, and a safe stop on Ctrl-C |
 | `agent/log.py` | 56 lines | 61 lines | **changed**: `format_entry` understands streamed log entries |
-| `agent/__main__.py` | 120 lines | 144 lines | **changed**: the `chat` command; `ask` and `chat` share one builder |
+| `agent/__main__.py` | 123 lines | 147 lines | **changed**: the `chat` command; `ask` and `chat` share one builder |
 | `agent/tools/shell.py` | 88 lines | 90 lines | **changed**: Ctrl-C stops the running command |
 | everything else | | | unchanged |
 

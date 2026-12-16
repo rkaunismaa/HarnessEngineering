@@ -52,7 +52,7 @@ New: `agent/events.py`, `agent/stream.py`, `agent/cli.py`. Changed: `agent/loop.
 
 **`Agent(..., events: AgentEvents | None = None, stream: bool = False)`**:
 
-- `stream=True` adds `stream=True, stream_options={"include_usage": True}` to the request (the `sampling` keys from lesson 1 are still sent) and uses `accumulate`. `TurnResult.usage` is filled from the streamed usage. With `stream=False` nothing changes. The same script must give the same `agent.messages` either way.
+- `stream=True` adds `stream=True, stream_options={"include_usage": True}` to the request (the `sampling` keys from lesson 1 are still sent) and uses `accumulate`. `TurnResult.usage` is filled from the streamed usage. With `stream=False` nothing changes. A streamed reply that was cut off (`finish_reason` is `"length"`) ends the run with `"truncated"`, as in lesson 3, and the chat prints `error`. The same script must give the same `agent.messages` either way.
 - `on_tool_call` fires before each call is handled and `on_tool_result` after, in both modes, including for calls that are refused (denied, unknown tool, loop guard).
 - The log's `response` for a streamed request is `{"streamed": True, "message": ..., "usage": ..., "finish_reason": ...}`. If the stream is interrupted, it is logged with whatever had arrived and `"interrupted": True`. Update `format_entry` so `python -m agent log` can print streamed entries.
 - `KeyboardInterrupt` while streaming or while a tool runs makes `run` return `stop_reason == "interrupted"` after repairing the history as above. Do not install your own signal handler; the default behavior of Ctrl-C is what you want. The next `run` works.

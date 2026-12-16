@@ -1,6 +1,6 @@
 # How the lesson 7 tests work
 
-Against the reference solution: 32 passed, 1 skipped (the live test). Without bubblewrap, one more is skipped. The live test passes too with `--live` (1.3 s against the 27B). There are three test files: `test_stream.py`, `test_interrupt.py` and `test_chat.py`.
+Against the reference solution: 33 passed, 1 skipped (the live test). Without bubblewrap, one more is skipped. The live test passes too with `--live` (1.3 s against the 27B). There are three test files: `test_stream.py`, `test_interrupt.py` and `test_chat.py`.
 
 ```
 uv run pytest lessons/07-the-terminal
@@ -33,7 +33,7 @@ The test helpers come from:
 
 | Test file | Tests |
 |---|---|
-| `lessons/07-the-terminal/tests/test_chat.py` | 10 tests: `test_chat_streams_answer_and_shows_tool_call`, `test_chat_subcommand_is_parsed`, `test_ctrl_c_at_prompt_and_eof_quit`, `test_format_entry_handles_streamed_entries`, `test_interrupted_turn_returns_to_prompt`, `test_preview_collapses_long_output`, `test_preview_cuts_long_lines`, `test_preview_short_text_unchanged`, `test_reasoning_and_text_are_on_separate_lines`, `test_reasoning_toggle` |
+| `lessons/07-the-terminal/tests/test_chat.py` | 11 tests: `test_chat_says_when_the_reply_was_cut_off`, `test_chat_streams_answer_and_shows_tool_call`, `test_chat_subcommand_is_parsed`, `test_ctrl_c_at_prompt_and_eof_quit`, `test_format_entry_handles_streamed_entries`, `test_interrupted_turn_returns_to_prompt`, `test_preview_collapses_long_output`, `test_preview_cuts_long_lines`, `test_preview_short_text_unchanged`, `test_reasoning_and_text_are_on_separate_lines`, `test_reasoning_toggle` |
 | `lessons/07-the-terminal/tests/test_interrupt.py` | 6 tests: `test_interrupt_closes_the_stream`, `test_interrupt_during_stream_drops_partial`, `test_interrupt_during_stream_is_logged`, `test_interrupt_during_tool_repairs_history`, `test_interrupt_keeps_results_of_calls_that_finished`, `test_interrupt_stops_the_running_command` |
 | `lessons/07-the-terminal/tests/test_stream.py` | 15 tests: `test_accumulate_first_chunk_with_role_and_reasoning_together`, `test_accumulate_reasoning_events`, `test_accumulate_text`, `test_accumulate_tool_call_fragments`, `test_accumulate_two_tool_calls_interleaved_indexes`, `test_accumulate_usage_last_chunk`, `test_base_events_are_noops`, `test_events_fire_for_refused_calls`, `test_events_fire_for_tool_calls`, `test_live_stream_usage`, `test_nonstream_requests_have_no_stream_args`, `test_stream_agent_matches_nonstream`, `test_stream_request_carries_sampling`, `test_streamed_log_entry`, `test_streamed_text_reaches_events_live` |
 
@@ -198,6 +198,7 @@ That's why `chat_loop` takes `read_input=`: the real CLI uses the keyboard, and 
 - **`test_ctrl_c_at_prompt_and_eof_quit`**: Ctrl-C at the prompt and end of input both exit with 0.
 - **`test_interrupted_turn_returns_to_prompt`**: the first request's stream raises at once. The output shows `Interrupted`, the loop goes back to the prompt, and the second question gets its answer.
 - **`test_format_entry_handles_streamed_entries`**: `python -m agent log` can print streamed log entries.
+- **`test_chat_says_when_the_reply_was_cut_off`**: a streamed reply with `finish_reason="length"`. The chat shows the text that arrived, and says it was cut off.
 
 ## The live tests
 

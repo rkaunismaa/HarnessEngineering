@@ -55,14 +55,14 @@ Then:
 
 ## The code at a glance
 
-Twenty files, about 2,010 lines, plus an `agent/__init__.py` that holds only a docstring.
+Twenty files, about 2,030 lines, plus an `agent/__init__.py` that holds only a docstring.
 
 | File | Lines | What's in it | Changed since lesson 9? | Used in step |
 |---|---|---|---|---|
-| `agent/tools/subagent.py` | 74 | `make_subagent_tool` | **new** | 2, 6, 9 |
+| `agent/tools/subagent.py` | 76 | `make_subagent_tool` | **new** | 2, 6, 9 |
 | `agent/tools/registry.py` | 129 | `ToolRegistry.subset` | **yes**: one new method | 6 |
 | `agent/tools/__init__.py` | 41 | registers `subagent` | **yes** | 2 |
-| `agent/__main__.py` | 171 | `_build_agent` | **yes**: shares the client, the log and the policy | 1 |
+| `agent/__main__.py` | 174 | `_build_agent` | **yes**: shares the client, the log and the policy | 1 |
 | everything else | 1582 | the loop, the other tools, permissions, context, streaming | no | |
 
 **The loop didn't change.** The helper is just another `Agent`, created inside a tool.
@@ -784,6 +784,8 @@ def make_subagent_tool(client, model: str, tools: ToolRegistry, *,
             raise KeyboardInterrupt  # Ctrl-C is meant for the parent's turn too
         if result.stop_reason == "max_turns":
             return f"Subagent stopped after {SUBAGENT_MAX_TURNS} turns without finishing."
+        if result.stop_reason == "truncated":
+            return f"{truncate(result.final_text, SUBAGENT_MAX_ANSWER)}\n[{result.error}]"
         if result.stop_reason != "done":
             return f"Error: subagent failed: {result.error or result.stop_reason}"
         return truncate(result.final_text, SUBAGENT_MAX_ANSWER)
@@ -4447,6 +4449,7 @@ Calling `bash` through a registry that holds only `read_file` returns `Error: un
 | its answer is 4,000 characters long | 1 | all of it |
 | its answer is 10,000 characters long | 1 | 4,037 characters: the first and last 2,000, with `[... 6000 characters truncated ...]` between them |
 | its answer has no text | 1 | an empty string, with nothing to say that something went wrong |
+| its answer is cut off at a token limit | 1 | the text that arrived, then `[The model's reply was cut off: it reached a token limit, or the context window is full.]` on a new line |
 | it never stops calling tools | 20 | `Subagent stopped after 20 turns without finishing.` |
 | the server can't be reached | 1 | `Error: subagent failed: Model request failed: Connection error.` |
 | you press Ctrl-C | 1 | nothing: `KeyboardInterrupt` goes on to the main agent, and ends its turn too |

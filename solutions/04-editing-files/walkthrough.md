@@ -94,8 +94,8 @@ Eleven files, about 870 lines, plus an `agent/__init__.py` that holds only a doc
 | `agent/tools/files.py` | 231 | `read_file`, `list_files`, `search`, and the new `edit_file`, `write_file`, `_read_exact` | **yes**: two new tools; `read_file` tells the tracker | 2, 4, 6 to 10 |
 | `agent/tools/__init__.py` | 23 | `make_default_tools` | **yes**: six tools | 2 |
 | `agent/tools/registry.py` | 96 | `Tool`, `ToolRegistry`, `validate_args`, `truncate` | no | 4 to 10 |
-| `agent/loop.py` | 85 | `TurnResult`, `Agent` | no | 3 to 12 |
-| `agent/__main__.py` | 93 | `main`, `_ask`, `_log`, `_smoke`, `_confirm_bash` | no | 1, 2, 12 |
+| `agent/loop.py` | 89 | `TurnResult`, `Agent` | no | 3 to 12 |
+| `agent/__main__.py` | 96 | `main`, `_ask`, `_log`, `_smoke`, `_confirm_bash` | no | 1, 2, 12 |
 | `agent/tools/shell.py` | 76 | `bash` | no | 2 |
 | `agent/config.py`, `client.py`, `messages.py`, `log.py` | 213 | unchanged since lesson 1 | no | 2 to 12 |
 

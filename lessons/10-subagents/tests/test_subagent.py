@@ -221,3 +221,12 @@ def test_live_subagent_search(tmp_path):
           f"answer={result.final_text!r}")
     assert result.stop_reason == "done"
     assert "helpers.py" in result.final_text
+
+
+def test_subagent_answer_that_was_cut_off_says_so(tmp_path):
+    agent, _ = make(tmp_path, [delegate(), reply(content="It is in par", finish_reason="length"),
+                               reply(content="ok")])
+    agent.run("go")
+    result = [m["content"] for m in agent.messages if m["role"] == "tool"][0]
+    assert result.startswith("It is in par")
+    assert "cut off" in result

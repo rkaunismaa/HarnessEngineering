@@ -8,10 +8,10 @@ To run this solution without touching your own `agent/` folder, run commands fro
 
 | File | Lesson 9 | Lesson 10 | Status |
 |---|---|---|---|
-| `agent/tools/subagent.py` | | 74 lines | **new**: the `subagent` tool, which runs a second agent |
+| `agent/tools/subagent.py` | | 76 lines | **new**: the `subagent` tool, which runs a second agent |
 | `agent/tools/registry.py` | 119 lines | 129 lines | **changed**: `ToolRegistry.subset`, a smaller registry with only some tools |
 | `agent/tools/__init__.py` | 25 lines | 41 lines | **changed**: registers `subagent` when it's given a client and model |
-| `agent/__main__.py` | 167 lines | 171 lines | **changed**: builds the client, log and policy once, and shares them with the tools |
+| `agent/__main__.py` | 170 lines | 174 lines | **changed**: builds the client, log and policy once, and shares them with the tools |
 | everything else | | | unchanged |
 
 **The loop didn't change.** A subagent is just another `Agent`, built inside a tool's function. Everything the earlier lessons built (the loop guard, permissions, context management, logging) works for it as it is.
@@ -48,6 +48,8 @@ def subagent(task: str) -> str:
         raise KeyboardInterrupt  # Ctrl-C is meant for the parent's turn too
     if result.stop_reason == "max_turns":
         return f"Subagent stopped after {SUBAGENT_MAX_TURNS} turns without finishing."
+    if result.stop_reason == "truncated":
+        return f"{truncate(result.final_text, SUBAGENT_MAX_ANSWER)}\n[{result.error}]"
     if result.stop_reason != "done":
         return f"Error: subagent failed: {result.error or result.stop_reason}"
     return truncate(result.final_text, SUBAGENT_MAX_ANSWER)

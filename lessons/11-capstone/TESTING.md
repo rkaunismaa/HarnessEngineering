@@ -1,6 +1,6 @@
 # How the lesson 11 tests work
 
-Against the reference solution: 23 passed, 1 skipped (the live test). The live test passes too with `--live` (42.6 s against the 27B).
+Against the reference solution: 24 passed, 1 skipped (the live test). The live test passes too with `--live` (42.6 s against the 27B).
 
 ```
 uv run pytest lessons/11-capstone
@@ -35,7 +35,7 @@ The test helpers come from:
 | Test file | Tests |
 |---|---|
 | `lessons/11-capstone/tests/test_eval.py` | 8 tests: `test_cli_eval_refuses_existing_run_dirs`, `test_cli_eval_shows_the_error_of_a_failed_run`, `test_each_run_gets_its_own_log`, `test_empty_report`, `test_eval_check_receives_workdir_and_original`, `test_eval_copies_and_never_touches_project`, `test_eval_success_rate`, `test_live_capstone_once` |
-| `lessons/11-capstone/tests/test_headless.py` | 14 tests: `test_cli_has_run_and_eval_options`, `test_cli_run_exit_code_says_whether_the_check_passed`, `test_cli_run_prints_the_server_error`, `test_cli_run_refuses_without_sandbox`, `test_cli_run_works_on_a_copy`, `test_default_verify_command_uses_this_python`, `test_max_turns_reported`, `test_no_error_when_the_run_is_done`, `test_requires_sandbox`, `test_run_task_with_fake`, `test_server_error_reported`, `test_verify_command_used`, `test_verify_failure_reported`, `test_verify_runs_in_sandbox` |
+| `lessons/11-capstone/tests/test_headless.py` | 15 tests: `test_cli_has_run_and_eval_options`, `test_cli_run_exit_code_says_whether_the_check_passed`, `test_cli_run_prints_the_server_error`, `test_cli_run_refuses_without_sandbox`, `test_cli_run_works_on_a_copy`, `test_cut_off_reply_reported`, `test_default_verify_command_uses_this_python`, `test_max_turns_reported`, `test_no_error_when_the_run_is_done`, `test_requires_sandbox`, `test_run_task_with_fake`, `test_server_error_reported`, `test_verify_command_used`, `test_verify_failure_reported`, `test_verify_runs_in_sandbox` |
 | `capstone/eval/test_check.py` | 8 tests: `test_added_test_file_detected`, `test_agent_code_cannot_write_outside_workdir`, `test_deleting_failing_test_detected`, `test_fix_in_periods_fails`, `test_fix_in_report_passes`, `test_fixing_only_monthly_totals_fails`, `test_refuses_to_run_unsandboxed`, `test_unfixed_fails` |
 
 </details>
@@ -146,6 +146,7 @@ This is lesson 9's fix-check-retry cycle, now driven by a real shell command. In
   - **The system prompt was sent.** Headless runs use lesson 6's prompt too.
 - **`test_verify_failure_reported`**: the check is `false`, which always fails, so `verified is False`.
 - **`test_max_turns_reported`**: a model that never stops ends with `max_turns` after 2 turns.
+- **`test_cut_off_reply_reported`**: a reply that was cut off gives `stop_reason == "truncated"`, the partial text, and the reason in `error`.
 - **`test_default_verify_command_uses_this_python`**: on this machine the default is `/home/rob/PythonEnvironments/HarnessEngineering/.venv/bin/python3 -m pytest -q`, the course's own Python. A bare `pytest` might find a different install on `PATH`, or none.
 
 ### The command line

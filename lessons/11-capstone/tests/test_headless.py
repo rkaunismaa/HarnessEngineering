@@ -182,3 +182,10 @@ def test_cli_run_prints_the_server_error(tmp_path, monkeypatch, capsys):
                                   error="Model request failed: no such model"))
     assert cli.main(["run", "fix", "--root", str(tmp_path / "proj"), "--unsafe-no-sandbox"]) == 1
     assert "Model request failed: no such model" in capsys.readouterr().err
+
+
+def test_cut_off_reply_reported(tmp_path):
+    client = FakeClient([reply(content="Now I'll", finish_reason="length")])
+    report = run_task("t", tmp_path, config(tmp_path), client=client, require_sandbox=False)
+    assert report.stop_reason == "truncated" and report.final_text == "Now I'll"
+    assert "cut off" in report.error

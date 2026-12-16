@@ -167,3 +167,19 @@ def test_chat_says_when_it_gave_up(tmp_path):
     lines = iter(["go", "/exit"])
     chat_loop(agent, events, console, read_input=lambda prompt: next(lines))
     assert "still fails" in out.getvalue()
+
+
+def test_a_reply_that_was_cut_off_is_not_checked(tmp_path):
+    verify, seen = scripted_verify([(True, "ok")])
+    agent, _ = make(tmp_path, [reply(content="I have fi", finish_reason="length")], verify=verify)
+    result = agent.run("go")
+    assert result.stop_reason == "truncated"
+    assert result.verified is None and seen == []
+
+
+def test_cut_off_after_a_failed_check_keeps_the_result(tmp_path):
+    verify, _ = scripted_verify([(False, "still broken")])
+    agent, _ = make(tmp_path, [reply(content="done"),
+                               reply(content="Now I", finish_reason="length")], verify=verify)
+    result = agent.run("go")
+    assert (result.stop_reason, result.verified) == ("truncated", False)

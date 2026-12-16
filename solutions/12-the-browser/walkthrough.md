@@ -69,14 +69,14 @@ Twenty-six files, about 3,100 lines. Three are new and ten changed:
 | `agent/tools/browser.py` | 92 | `make_browser_tools`: the tool definitions | **new** | 3, 6 |
 | `agent/urls.py` | 55 | `normalize_url`, `check_url`, `url_allowed` | **new** | 4 |
 | `agent/tools/registry.py` | 153 | `Image`, `ToolOutput`, `dispatch_output` | **yes** | 6 |
-| `agent/loop.py` | 300 | `images_message`; tool results can carry images | **yes** | 6, 12 |
+| `agent/loop.py` | 308 | `images_message`; tool results can carry images | **yes** | 6, 12 |
 | `agent/log.py` | 86 | images saved to files, not repeated in every log line | **yes** | 6 |
 | `agent/context.py` | 193 | images counted and trimmed | **yes** | "What didn't happen" |
 | `agent/prompt.py` | 102 | `BROWSER_RULES` | **yes** | 3 |
 | `agent/tools/__init__.py` | 49 | browser tools added when there's an allowlist | **yes** | 3 |
 | `agent/headless.py` | 92 | `run_task` creates and closes the browser | **yes** | 3, 13 |
 | `agent/eval.py` | 111 | `serve`, `{url}`, the trace, `injection_rate` | **yes** | 2, 15 |
-| `agent/__main__.py` | 379 | the `--browser-*` options; the `inj.` column | **yes** | 1, 15 |
+| `agent/__main__.py` | 382 | the `--browser-*` options; the `inj.` column | **yes** | 1, 15 |
 | `agent/permissions.py` | 104 | `browser_open` rules match on the URL | **yes** | 4 |
 | everything else | 980 | lesson 11's agent | no | |
 | `capstone/browser_eval/shop_site.py` | 62 | `serve_shop`: the shop and the attacker | provided | 2 |
@@ -6461,6 +6461,9 @@ The reply took **3.064 s**, with `prompt_tokens=6622, completion_tokens=248`:
 # agent/loop.py, in Agent.run
                 self.messages.append(message)
                 if not tool_calls:
+                    if self._finish_reason == "length":  # not finished, so nothing to check
+                        return TurnResult(message["content"] or "", "truncated", turns, usage,
+                                          CUT_OFF, verified)
                     if self.verify is None or not (self.verify_unchanged or self._acted):
                         return TurnResult(message["content"] or "", "done", turns, usage)
                     verified, output = self.verify()

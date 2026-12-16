@@ -118,6 +118,8 @@ def chat_loop(agent: Agent, events: ConsoleEvents, console: Console,
         elif result.stop_reason == "max_turns":
             console.print(f"[yellow]Stopped after {result.turns} requests without a final "
                           "answer.[/yellow]")
+        elif result.stop_reason == "truncated":
+            console.print(f"[yellow]{escape(result.error or '')}[/yellow]")
         elif result.verified is False:
             console.print("[yellow]Stopped: the check still fails.[/yellow]")
         console.print(f"[dim]({result.usage.prompt_tokens} prompt + "

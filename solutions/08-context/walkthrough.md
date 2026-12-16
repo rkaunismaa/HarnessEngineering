@@ -54,14 +54,14 @@ Then:
 
 ## The code at a glance
 
-Eighteen files, about 1,760 lines, plus an `agent/__init__.py` that holds only a docstring.
+Eighteen files, about 1,780 lines, plus an `agent/__init__.py` that holds only a docstring.
 
 | File | Lines | What's in it | Changed since lesson 7? | Used in step |
 |---|---|---|---|---|
 | `agent/context.py` | 165 | `estimate_tokens`, `trim_old_tool_results`, `cut_tool_results`, `split_index`, `compact`, `ContextManager`, `is_context_overflow` | **new** | 1 to 15 |
-| `agent/loop.py` | 251 | `Agent` (now with `context`, `_prepare_context`, `_compact`) | **yes** | 2 to 15 |
-| `agent/events.py`, `agent/cli.py` | 131 | a new event, `on_compact`, and the line it prints | **yes** | 14 |
-| `agent/__main__.py` | 146 | every agent gets a `ContextManager` | **yes** | 1 |
+| `agent/loop.py` | 259 | `Agent` (now with `context`, `_prepare_context`, `_compact`) | **yes** | 2 to 15 |
+| `agent/events.py`, `agent/cli.py` | 133 | a new event, `on_compact`, and the line it prints | **yes** | 14 |
+| `agent/__main__.py` | 149 | every agent gets a `ContextManager` | **yes** | 1 |
 | everything else | 1061 | tools, permissions, sandbox, prompt, streaming, config, log | no | |
 
 ## The big picture

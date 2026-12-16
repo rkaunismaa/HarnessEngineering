@@ -101,6 +101,9 @@ def _ask(args) -> int:
         print(f"Stopped after {result.turns} requests without a final answer.", file=sys.stderr)
         return 1
     print(result.final_text)
+    if result.stop_reason == "truncated":
+        print(result.error, file=sys.stderr)
+        return 1
     if result.verified is False:
         print("The automatic check still fails.", file=sys.stderr)
         return 1

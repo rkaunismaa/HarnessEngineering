@@ -17,6 +17,8 @@ from .workspace import Workspace
 LOOP_THRESHOLD = 3
 LOOP_MESSAGE = ("Error: you have made this exact call "
                 f"{LOOP_THRESHOLD} times in a row. Try a different approach.")
+CUT_OFF = ("The model's reply was cut off: it reached a token limit, or the context window is "
+           "full.")
 DENIED_BY_RULE = "Error: this call is blocked by a deny rule."
 DENIED_BY_USER = "Error: the user denied this tool call."
 NO_APPROVER = "Error: this call needs approval but no approver is available."
@@ -25,7 +27,7 @@ NO_APPROVER = "Error: this call needs approval but no approver is available."
 @dataclass
 class TurnResult:
     final_text: str
-    stop_reason: str  # "done", "max_turns" or "error"
+    stop_reason: str  # "done", "max_turns", "error" or "truncated"
     turns: int
     usage: Usage
     error: str | None = None
@@ -68,6 +70,8 @@ class Agent:
             message = completion.choices[0].message
             self.messages.append(message_to_dict(message))
             if not message.tool_calls:
+                if completion.choices[0].finish_reason == "length":
+                    return TurnResult(message.content or "", "truncated", turns, usage, CUT_OFF)
                 return TurnResult(message.content or "", "done", turns, usage)
             for tc in message.tool_calls:
                 self.messages.append({"role": "tool", "tool_call_id": tc.id,

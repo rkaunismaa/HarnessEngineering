@@ -61,13 +61,13 @@ To check your code against this page, compare **request 1**. Until now it was th
 
 ## The code at a glance
 
-Fourteen files, about 1,240 lines, plus an `agent/__init__.py` that holds only a docstring.
+Fourteen files, about 1,250 lines, plus an `agent/__init__.py` that holds only a docstring.
 
 | File | Lines | What's in it | Changed since lesson 5? | Used in step |
 |---|---|---|---|---|
 | `agent/prompt.py` | 83 | `ROLE`, `TOOL_RULES`, `load_project_instructions`, `git_summary`, `build_system_prompt` | **new** | 2 |
-| `agent/__main__.py` | 120 | `_ask`, `_approve`, `build_parser` | **yes**: `_ask` builds the prompt and passes it on | 1, 2, 11 |
-| `agent/loop.py` | 128 | `Agent` | no. It has accepted `system` since lesson 1 | 2 to 11 |
+| `agent/__main__.py` | 123 | `_ask`, `_approve`, `build_parser` | **yes**: `_ask` builds the prompt and passes it on | 1, 2, 11 |
+| `agent/loop.py` | 132 | `Agent` | no. It has accepted `system` since lesson 1 | 2 to 11 |
 | everything else | 901 | tools, permissions, sandbox, config, client, log | no | 4 to 10 |
 
 ## The big picture

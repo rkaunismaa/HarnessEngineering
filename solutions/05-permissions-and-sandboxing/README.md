@@ -10,11 +10,11 @@ To run this solution without touching your own `agent/` folder, run commands fro
 |---|---|---|---|
 | `agent/permissions.py` | | 104 lines | **new**: allow and deny rules, and the decision for each call |
 | `agent/sandbox.py` | | 71 lines | **new**: the bubblewrap command line, and a check that it works here |
-| `agent/loop.py` | 85 lines | 128 lines | **changed**: every call is checked against the policy, and you're asked when needed |
+| `agent/loop.py` | 89 lines | 132 lines | **changed**: every call is checked against the policy, and you're asked when needed |
 | `agent/workspace.py` | 50 lines | 71 lines | **changed**: paths must stay inside the project; the workspace carries the sandbox settings |
 | `agent/tools/files.py` | 231 lines | 246 lines | **changed**: every file tool turns an outside path into an error |
 | `agent/tools/shell.py` | 76 lines | 88 lines | **changed**: runs commands in the sandbox; background jobs no longer hang the call |
-| `agent/__main__.py` | 86 lines | 110 lines | **changed**: a general approval prompt, plus `--allow` and `--sandbox` |
+| `agent/__main__.py` | 96 lines | 120 lines | **changed**: a general approval prompt, plus `--allow` and `--sandbox` |
 | everything else | | | unchanged |
 
 ## What lesson 4 could do, and what it couldn't

@@ -9,8 +9,8 @@ To run this solution without touching your own `agent/` folder, run commands fro
 | File | Lesson 2 | Lesson 3 | Status |
 |---|---|---|---|
 | `agent/tools/registry.py` | 54 lines | 96 lines | **changed**: `dispatch` never raises; `validate_args` checks arguments against the schema |
-| `agent/loop.py` | 64 lines | 85 lines | **changed**: a request limit, a repeated-call guard, and server errors caught |
-| `agent/__main__.py` | 79 lines | 86 lines | **changed**: `ask` reports failures on stderr and exits with 1 |
+| `agent/loop.py` | 64 lines | 89 lines | **changed**: a request limit, a repeated-call guard, and server errors caught |
+| `agent/__main__.py` | 86 lines | 96 lines | **changed**: `ask` reports failures on stderr and exits with 1 |
 | everything else | | | unchanged |
 
 **No tool changed.** All the new safety lives in two places every call already passes through: `dispatch` and the loop. That's why it protects every tool, including ones written later.
@@ -100,6 +100,7 @@ except openai.APIError as exc:
 - **Nothing is added to the history for a failed request.** The history still ends with the user message, or the last tool result, so it's valid. The same `Agent` can `run` again once the server is back.
 - **`turns` counts only requests that succeeded.**
 - **`TurnResult.error`**, unused since lesson 1, now holds the message.
+- **A reply that was cut off isn't "done".** When the server stops a reply at a token limit, it sets `finish_reason` to `"length"`. `run` then returns `"truncated"` with the text that arrived. Without this check, half an answer looks like a whole one.
 
 ### `agent/__main__.py` (changed): failures look like failures
 
@@ -109,6 +110,10 @@ if result.stop_reason == "error":
     return 1
 if result.stop_reason == "max_turns":
     print(f"Stopped after {result.turns} requests without a final answer.", file=sys.stderr)
+    return 1
+print(result.final_text)
+if result.stop_reason == "truncated":
+    print(result.error, file=sys.stderr)
     return 1
 ```
 

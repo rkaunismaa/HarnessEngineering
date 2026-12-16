@@ -49,7 +49,7 @@ You get a project to work on: `capstone/buggy_project/` (a small personal-financ
 
 **`agent/headless.py`**
 - `class SandboxUnavailable(Exception)`.
-- `@dataclass RunReport`: `stop_reason: str`, `final_text: str`, `turns: int`, `prompt_tokens: int`, `completion_tokens: int`, `duration_s: float`, `log_path: Path | None`, `verified: bool | None`, `error: str | None = None` (the `TurnResult`'s error: why the run stopped, when `stop_reason` is `error`).
+- `@dataclass RunReport`: `stop_reason: str`, `final_text: str`, `turns: int`, `prompt_tokens: int`, `completion_tokens: int`, `duration_s: float`, `log_path: Path | None`, `verified: bool | None`, `error: str | None = None` (the `TurnResult`'s error: why the run stopped, when `stop_reason` is `error` or `truncated`).
 - `DEFAULT_VERIFY_COMMAND = f"{sys.executable} -m pytest -q"`.
 - `run_task(task: str, root: Path, config: Config, *, client=None, require_sandbox: bool = True, verify_command: str | None = None, max_turns: int = 50, log: RequestLog | None = None) -> RunReport`:
   - Raises `SandboxUnavailable` when `require_sandbox` is true and `sandbox_available()` is false. Look the function up through the module (`sandbox_available()` called from `headless.py`), because the test replaces it there.
