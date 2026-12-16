@@ -61,6 +61,8 @@ To check your code against this page, compare **request 1**, not the route. It's
 
 ## The code at a glance
 
+To see what each new function gives back for different inputs, look at [What the new functions return](#what-the-new-functions-return), near the end of this page.
+
 Thirteen files, about 1,160 lines, plus an `agent/__init__.py` that holds only a docstring.
 
 | File | Lines | What's in it | Changed since lesson 4? | Used in step |
@@ -4342,6 +4344,72 @@ Through `dispatch`, with a workspace holding the `etc_link` symlink to `/etc`:
 | `list_files({"pattern":"../*"})` | `No files found.` (matches outside the project are skipped, not listed) |
 | `write_file({"path":"/tmp/elsewhere.txt","content":"x"})` | `Error: /tmp/elsewhere.txt is outside the project folder.` (and the file wasn't created) |
 | `search({"pattern":"root","path":"/etc/passwd"})` | `Error: /etc/passwd is outside the project folder.` |
+
+## What the new functions return
+
+Step 2 has tables for the rule functions, and the three sections above cover the sandbox, the policy and the file tools. These are the parts that were still missing, called directly. You can try one from inside `solutions/05-permissions-and-sandboxing`:
+
+```
+uv run python -c "
+from pathlib import Path
+from agent.workspace import Workspace
+print(Workspace(Path('.')).contains(Path('../x')))"
+```
+
+**`Workspace.resolve`** and **`contains`**, for a project in `B/proj`. It holds `src/a.py`, a link `in_link` to `src`, and a link `etc_link` to `/etc`. There's also a folder next to it, `B/proj2`:
+
+| Path | `resolve` | `contains` |
+|---|---|---|
+| `.` | `B/proj` | `True` |
+| `src/../src/a.py` | `B/proj/src/a.py` | `True` |
+| `in_link/a.py` | `B/proj/src/a.py`: a link inside the project is fine | `True` |
+| `new/file.txt`, which doesn't exist | `B/proj/new/file.txt` | `True`: otherwise `write_file` couldn't create anything |
+| `B/proj/src`, written in full | `B/proj/src` | `True` |
+| `..` | raises `PathOutsideProject` | `False` |
+| `../proj2` | raises | `False`, although the text `B/proj2` starts with `B/proj` |
+| `etc_link/hosts` | raises | `False` |
+| `/etc/passwd` | raises | `False` |
+
+**`run_shell`** returns the exit code and the output:
+
+| Command | In the sandbox | Without it |
+|---|---|---|
+| `echo hi; echo err >&2; exit 3` | `(3, 'hi\nerr\n')` | the same |
+| `nosuch` | `(127, 'bash: line 1: nosuch: command not found\n')` | the same |
+| `echo start; sleep 9`, with a limit of 1 second | `(None, 'start\n')`: `None` means it ran out of time | the same |
+| `kill -9 $$`: the shell kills itself | `(137, '')` | `(-9, '')` |
+
+The sandbox is almost invisible to ordinary commands. Only the last row differs: `bwrap` reports a killed command as 128 + 9, and Python reports it as -9. Either way, it isn't 0.
+
+**`_hidden_resolv_conf`** returned `/run/systemd/resolve/stub-resolv.conf` on this machine. It returns `None` where `/etc/resolv.conf` isn't a link into `/run`.
+
+**`_permission_refusal`**: the loop asks this before every call. `None` means "run it", and a string goes to the model instead of a result:
+
+| Call and rules | Your answer | Result |
+|---|---|---|
+| `read_file` | not asked | `None` |
+| `bash ls`, with `allow=["bash(ls*)"]` | not asked | `None` |
+| `bash rm -rf x`, with `deny=["bash(rm*)"]` | not asked | `Error: this call is blocked by a deny rule.` |
+| `bash ls *.py` | `yes` | `None`, and the rules don't change |
+| `bash ls *.py` | `always` | `None`, and `bash(ls [*].py)` is added to the allow rules |
+| `edit_file` | `always` | `None`, and `edit_file` is added: every later edit is allowed |
+| `bash ls` | `no` | `Error: the user denied this tool call.` |
+| `bash ls` | anything else | the same: only `yes` and `always` allow a call |
+| `bash ls`, with no approver | nobody to ask | `Error: this call needs approval but no approver is available.` |
+| an unknown tool, broken JSON, or wrong parameters | not asked | `None`: `dispatch` will refuse it, so you aren't bothered about a call that can't run |
+| anything, with `permissions=None` | not asked | `None`, as in lessons 1 to 4 |
+
+**`_approve`**: what your key press means.
+
+| You type | Returns |
+|---|---|
+| `y` | `yes` |
+| `a` | `always` |
+| `n`, or just Enter | `no` |
+| `maybe` | nothing yet: `Please select one of the available options`, and it asks again |
+| Ctrl-D or Ctrl-C | `no` |
+
+For `bash` it shows the command. For other tools it shows all the arguments, so you can read an edit before you approve it: `edit_file wants to run: {'path': 'a.py', 'old_string': 'x', 'new_string': 'y'}`.
 
 ## If something goes wrong
 

@@ -84,6 +84,8 @@ To check your code against this page, compare **request 1**, not the route. It's
 
 ## The code at a glance
 
+To see what each new function gives back for different inputs, look at [What the new functions return](#what-the-new-functions-return), near the end of this page.
+
 Eleven files, about 870 lines, plus an `agent/__init__.py` that holds only a docstring.
 
 | File | Lines | What's in it | Changed since lesson 3? | Used in step |
@@ -3192,6 +3194,80 @@ This run reached the stale-file check and the success paths. These results come 
 | `edit_file(... "old_string":"one\ntwo","new_string":"ONE\nTWO")` on that file | `Edited crlf.txt (1 replacement).` `one\ntwo` isn't in the file, so it was retried as `one\r\ntwo`. The bytes are now `ONE\r\nTWO\r\nthree\r\n`. |
 
 `write_file`'s not-read error says "before editing it", the same wording as `edit_file`'s, because both use `FileTracker.check`.
+
+## What the new functions return
+
+The section above follows one long series of calls. These examples look at the parts underneath, and at cases that series didn't reach. You can try one from inside `solutions/04-editing-files`:
+
+```
+uv run python -c "
+from pathlib import Path
+from agent.workspace import FileTracker
+print(FileTracker().check(Path('README.md')))"
+```
+
+**`_digest`**: a fingerprint of a file's content.
+
+| Path | Result |
+|---|---|
+| a file holding `x = 1` | 64 characters, `9e26bf369911c45c...` |
+| another file with the same content | the same 64 characters: the name doesn't matter |
+| a file that doesn't exist, or a folder | `None` |
+
+**`FileTracker.check`**: may this file be edited?
+
+| What happened to the file | Result |
+|---|---|
+| never read | `Error: read the file with read_file before editing it.` |
+| read, and nothing since | `None`: go ahead |
+| read, then touched: a new timestamp, the same content | `None` |
+| read, then changed | `Error: the file changed on disk since you last read it. Read it again before editing.` |
+| read, changed, then changed back | `None`: what the model saw is true again |
+| read, then deleted | the same "changed on disk" error |
+| read, then changed, with its old timestamp put back | `None`: **wrong**, because an unchanged timestamp is trusted without looking further |
+
+The last case needs a program that sets timestamps on purpose, or a change in the same instant as the read. In a test of 200 changes made straight after the read, with no pause, 186 were missed. With a pause of one thousandth of a second, none were. A model's next call comes far later than that.
+
+**`Workspace.resolve`**: which file does a path mean?
+
+| Path | Result |
+|---|---|
+| `a.py` and `./a.py` | the same path, so reading one lets the model edit the other |
+| `b/../a.py` | a different path, although it's the same file. The model is told to read it first |
+| `/etc/hosts` | `/etc/hosts`, outside the project |
+| `../x` | `ROOT/../x`, also outside |
+
+Lesson 5 fixes the last three.
+
+**`_read_exact`**, compared with Python's usual way of reading, on a file with Windows line endings:
+
+| Function | Result |
+|---|---|
+| `_read_exact(p)` | `'one\r\ntwo\r\n'` |
+| `p.read_text()` | `'one\ntwo\n'` |
+
+With `read_text`, every edit would quietly change all the line endings in the file.
+
+**`edit_file`**, more cases:
+
+| Situation | Result |
+|---|---|
+| `old_string` is empty | `Error: old_string was not found in the file.` |
+| the file has a tab, and the model writes four spaces | the same error. The match is exact |
+| `replace_all` with an empty `new_string` | `Edited a.py (2 replacements).`: this is how to delete text |
+| a second edit straight after the first | `Edited a.py (1 replacement).`: the model wrote the change itself, so there's no need to read it again |
+| only line 1 was read (`limit: 1`), and the edit is on line 3 | `Edited a.py (1 replacement).`: the tracker knows *that* a file was read, not how much of it |
+| a file that isn't text | `Error: read the file with read_file before editing it.` But `read_file` refuses such a file, so it can never be edited |
+
+**`write_file`**, more cases:
+
+| Situation | Result |
+|---|---|
+| a new file, then an edit of it | `Created new.txt.`, then `Edited new.txt (1 replacement).`: writing counts as reading |
+| a file that was read and then deleted | `Created a.py.` |
+| an empty `content` | `Created empty.txt.` |
+| a path that goes through a file, `a.py/x` | `Error: FileExistsError: [Errno 17] File exists: ...`, caught by lesson 3's `dispatch` |
+| a file with Windows line endings, rewritten with `x\ny\n` | `Wrote crlf.txt.` The file now has `\n` endings: only `edit_file` keeps the old ones |
 
 ## If something goes wrong
 

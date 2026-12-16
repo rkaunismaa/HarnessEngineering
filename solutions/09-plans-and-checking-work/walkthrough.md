@@ -79,6 +79,8 @@ Then:
 
 ## The code at a glance
 
+To see what each new function gives back for different inputs, look at [What the new functions return](#what-the-new-functions-return), near the end of this page.
+
 Nineteen files, about 1,910 lines, plus an `agent/__init__.py` that holds only a docstring.
 
 | File | Lines | What's in it | Changed since lesson 8? | Used in step |
@@ -5838,6 +5840,71 @@ The first version of this code got three of these wrong, and they're easy mistak
 - **An error or Ctrl-C lost the result.** `verified` was `None`, as if no check had run.
 
 `ask` still checks every answer, even if nothing changed. A model that says "done" without doing anything is exactly what the check is there to catch.
+
+## What the new functions return
+
+The two sections above cover `todo_write`, and how a run ends. These are the parts underneath, called directly. A scripted stand-in played the model where one was needed. You can try `render` from inside `solutions/09-plans-and-checking-work`:
+
+```
+uv run python -c "from agent.tools.todo import render; print(render([{'content': 'Fix', 'status': 'in_progress'}]))"
+```
+
+**`render`**: the plan as text. Three items, one in each state, become:
+
+```text
+[x] Read
+[>] Fix
+[ ] Test
+```
+
+An empty plan is an empty string. The model gets this text back as the tool's result. In `chat`, you see the same text on the screen.
+
+**`_check_value`** returns a list of problems with one value, and looks inside lists and objects. For `todos`:
+
+| Value | Result |
+|---|---|
+| one correct item, or an empty list | `[]` |
+| `"x"` | `["parameter 'todos' must be array"]` |
+| `["x"]` | `["todos[0] must be object"]` |
+| a correct item, then `{}` | `["todos[1]: missing required parameter 'content'", "todos[1]: missing required parameter 'status'"]` |
+| `content` is `5`, and `status` is `done` | `["todos[0].content must be string", "todos[0].status must be one of pending, in_progress, completed"]` |
+
+The path in each message, such as `todos[1]`, tells the model which item to fix. In a plan with ten items, "missing required parameter 'status'" alone wouldn't help much.
+
+When the type is wrong, it stops there: `3` for a parameter that must be `up` gives only `must be string`, not a second complaint about the allowed values.
+
+**`_make_verify`** returns a function that runs your check:
+
+| `--verify` | Result |
+|---|---|
+| `true` | `(True, '\n[exit code: 0]')` |
+| `echo hi; exit 3` | `(False, 'hi\n\n[exit code: 3]')` |
+| `nosuch` | `(False, 'bash: line 1: nosuch: command not found\n\n[exit code: 127]')` |
+| a command that runs out of time (the limit was lowered for this test) | `(False, 'start\n\n[timed out after 300s]')` |
+
+A mistyped check looks like a check that failed, and the model is told to fix the problem. Try your command by hand first.
+
+**The check in `Agent.run`**: how many times does it run, and what does the history look like afterwards?
+
+| What happens | Checks | `verified` | Roles in the history |
+|---|---|---|---|
+| the check passes | 1 | `True` | user, assistant |
+| it fails, then passes | 2 | `True` | user, assistant, **user**, assistant |
+| it fails twice | 2 | `False` | user, assistant, **user**, assistant |
+| it fails three times, with `max_verify_attempts=3` | 3 | `False` | user, assistant, **user**, assistant, **user**, assistant |
+| it fails, then the server fails | 1 | `False` | user, assistant, **user** |
+| `chat`: the model only read files | 0 | `None` | user, assistant, tool, assistant |
+| `chat`: the model only wrote a plan | 0 | `None` | user, assistant, tool, assistant: a plan doesn't change the project |
+| `chat`: the model wrote a file | 1 | `True` | user, assistant, tool, assistant |
+
+The **user** messages in bold come from the harness, not from you:
+
+```python
+{"role": "user", "content": "[Automatic check failed]\n1 failed\nFix the problem, then finish."}
+```
+
+- **After the last allowed failure, no such message is added.** The run is over, so the model never learns that its final attempt failed.
+- **A long output is cut.** A check that printed 50,000 characters became a message of 20,093.
 
 ## If something goes wrong
 

@@ -48,6 +48,8 @@ To check your code against this page, compare **request 1**, not the route. It's
 
 ## The code at a glance
 
+To see what each new function gives back for different inputs, look at [What the new functions return](#what-the-new-functions-return), near the end of this page.
+
 Eleven files, about 740 lines, plus an `agent/__init__.py` that holds only a docstring.
 
 | File | Lines | What's in it | Changed since lesson 2? | Used in step |
@@ -1393,6 +1395,73 @@ What these checks return when they do fire, from calling this folder's `dispatch
 | `read_file({"path": "missing.txt"})` | `Error: file not found: missing.txt` |
 
 The last two come from the tools themselves, as in lesson 2. The two before them come from `_dispatch`'s `except Exception`.
+
+## What the new functions return
+
+The table above shows `dispatch`. These are the other new parts, called directly. A scripted stand-in played the model where one was needed. You can try `validate_args` from inside `solutions/03-when-the-model-gets-it-wrong`:
+
+```
+uv run python -c "
+from agent.tools.registry import validate_args
+schema = {'properties': {'path': {'type': 'string'}}, 'required': ['path']}
+print(validate_args(schema, {'lines': 1}))"
+```
+
+**`validate_args`** returns a list of problems. An empty list means the arguments are fine. With `read_file`'s schema:
+
+| Arguments | Result |
+|---|---|
+| `{"path": "a", "limit": 2}` | `[]` |
+| `{}` | `["missing required parameter 'path'"]` |
+| `{"lines": 1}` | `["missing required parameter 'path'", "unknown parameter 'lines'"]` |
+| `{"path": null}` | `["parameter 'path' must be string"]` |
+| `{"path": "a", "limit": "2"}` | `["parameter 'limit' must be integer"]` |
+| `{"path": "a", "limit": 2.0}` | `["parameter 'limit' must be integer"]`: strict, even though 2.0 is a whole number |
+
+It reports every problem at once, so the model can fix them all in one retry.
+
+**`dispatch`** turns whatever a tool returns into text:
+
+| The tool | Result |
+|---|---|
+| returns `3` | `3` |
+| returns `None` | `None`, as a word |
+| raises | `Error: ZeroDivisionError: division by zero` |
+
+**The loop guard, in `_run_tool_call`.** A is `read_file notes.txt` and B is `list_files`:
+
+| Calls in a row | What happens |
+|---|---|
+| A, A, A, A | runs, runs, **refused**, **refused** |
+| A, A, B, A, A | all run: B starts the count again |
+| A, B, A, B, A, B | all run: the guard doesn't see a pattern of two |
+| A, A, then A written with an extra space in its JSON | all run: the guard compares the text, not the meaning |
+| three calls that each return an error | runs, runs, refused: failed calls count too |
+
+So it catches a model that's stuck on one exact call, which is the common case. Anything cleverer is stopped by `max_turns`.
+
+**`Agent.run`** returns a `TurnResult`. It never raises for a server error now:
+
+| What happens | `stop_reason` | `final_text` | `turns` | `error` |
+|---|---|---|---|---|
+| the model answers at once | `done` | `Hi` | 1 | `None` |
+| one tool call, then an answer | `done` | `Hi` | 2 | `None` |
+| the model's answer has no text | `done` | empty | 1 | `None` |
+| the answer is cut off at the server's token limit | **`done`** | `cut of` | 1 | `None` |
+| still calling tools at `max_turns=3` | `max_turns` | empty | 3 | `None` |
+| the server can't be reached | `error` | empty | 0 | `Model request failed: Connection error.` |
+| the second request is refused | `error` | empty | 1 | `Model request failed: ...` |
+
+- **`turns` counts only requests that were answered**, so a run that fails at once has 0.
+- **An answer that was cut off looks finished.** The loop doesn't look at the reply's `finish_reason`. You can see it in the log, as `finish=length`.
+
+**`_ask`**: what you and a script see:
+
+| How the run ends | Exit code | stdout | stderr |
+|---|---|---|---|
+| `done` | `0` | `Hi` | nothing |
+| `error` | `1` | nothing | `Model request failed: Connection error.` |
+| `max_turns` | `1` | nothing | `Stopped after 50 requests without a final answer.` |
 
 ## If something goes wrong
 

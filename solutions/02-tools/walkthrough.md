@@ -132,6 +132,8 @@ To check your code against this page, compare **request 1**, not the route. Requ
 
 ## The code at a glance
 
+To see what each new function gives back for different inputs, look at [What the new functions return](#what-the-new-functions-return), near the end of this page.
+
 Eleven files, about 670 lines, plus an `agent/__init__.py` that holds only a docstring.
 
 | File | Lines | What's in it | Changed since lesson 1? | Used in step |
@@ -2062,6 +2064,109 @@ This run never hit a limit or an error. These results come from calling this fol
 | `read_file({"path": "logo.png"})` | `Error: logo.png is not a UTF-8 text file.` |
 
 Every one of these is a string the model can read and act on. None of them ends the run. That's the main idea behind lesson 2's tools: a tool's failures are part of what it returns. Lesson 3 extends it to failures that happen before the tool even runs.
+
+## What the new functions return
+
+The section above shows the caps and the errors. These are the ordinary cases, and a few surprises. They come from calling this folder's tools through `dispatch`, on a small folder made for the purpose:
+
+```text
+.env          KEY=beta
+.git/config   beta
+empty.txt     (nothing)
+notes.txt     alpha, beta, gamma
+pic.bin       not text
+sub/a.py      beta = 1, Beta = 2
+```
+
+You can try one yourself from inside `solutions/02-tools`:
+
+```
+uv run python -c "from agent.tools.registry import truncate; print(truncate('abcdefghij', 4))"
+```
+
+**`truncate`**: is the result short enough?
+
+| Text | Result |
+|---|---|
+| 20,000 characters | unchanged |
+| 20,001 characters | 20,034 characters: cutting one character and adding the note makes it *longer* |
+| 50,000 characters | 20,038 characters |
+| `abcdefghij`, with a limit of 4 | `ab`, then `[... 6 characters truncated ...]`, then `ij` |
+
+It keeps both ends because the start says what something is, and the end often holds the error.
+
+**`read_file`** on `notes.txt`:
+
+| Arguments | Lines returned |
+|---|---|
+| none | 1 to 3 |
+| `offset: 2` | 2 and 3, with their real numbers |
+| `offset: 2, limit: 1` | 2 |
+| `offset: 0` or `offset: -5` | 1 to 3: anything below 1 counts as 1 |
+| `offset: 99` | none: an empty string |
+| `limit: -1` | 1 and 2: Python reads `-1` as "all but the last", and nothing checks for it |
+
+| Other paths | Result |
+|---|---|
+| `empty.txt` | an empty string, the same as reading past the end. The model can't tell the two apart |
+| `sub`, a folder | `Error: file not found: sub` |
+| `../../etc/hostname` | **the real file**: nothing keeps the model inside the project until lesson 5 |
+
+**`list_files`**:
+
+| Arguments | Result |
+|---|---|
+| none | `.env`, `empty.txt`, `notes.txt`, `pic.bin`, `sub/a.py`: no `.git`, but hidden files are shown |
+| `pattern: "*"` | the same without `sub/a.py`: one `*` doesn't go into folders |
+| `path: "sub"` | `sub/a.py`: the path is from the project root, so the model can pass it straight to `read_file` |
+| `pattern: "*.md"` | `No files found.` |
+| `pattern: ".git/*"` | `No files found.`: skipped even when asked for |
+| `path: "notes.txt"` | `Error: directory not found: notes.txt` |
+| a folder with 620 files | 500 names, then `[120 more files not shown]` |
+
+**`search`** for `beta`:
+
+| Arguments | Result |
+|---|---|
+| `pattern: "beta"` | `.env:1: KEY=beta`, `notes.txt:2: beta`, `sub/a.py:1: beta = 1` |
+| `pattern: "(?i)beta"` | those, and `sub/a.py:2: Beta = 2`: `(?i)` ignores case |
+| `pattern: "^beta"` | only the lines that start with it, so not `.env` |
+| with `path: "notes.txt"` | `notes.txt:2: beta`: a single file works too |
+| with `path: "nope"` | `Error: path not found: nope` |
+| `pattern: "delta"` | `No matches.` |
+| `pattern: "a\nb"` | `No matches.`: it looks at one line at a time, so a pattern can't span two |
+| a match in each of 620 files | 200 lines, then `[420 more matches not shown]` |
+
+`pic.bin` contains the letters `beta` too. It isn't text, so it's skipped without a word. And the first row shows that a search can bring a secret from `.env` into the history.
+
+"Nothing found" is always a sentence, never an empty string. An empty result could also mean that the tool is broken.
+
+**`bash`**:
+
+| Command | Result |
+|---|---|
+| `true` | an empty line, then `[exit code: 0]` |
+| `nosuch` | `bash: line 1: nosuch: command not found`, then `[exit code: 127]` |
+| `cd sub; pwd`, and then `pwd` in a second call | the second call is back in the project folder: each call is a new shell |
+| `read x; echo got=[$x]` | `got=[]`: a command that waits for typing gets "end of input" at once, and doesn't hang |
+| `sleep 3 & echo started` | `started`, but only after 3 seconds: the background job holds the output open (fixed in lesson 5) |
+
+**`_confirm_bash`**: may the command run?
+
+| You type | Returns |
+|---|---|
+| `y` or `Y` | `True` |
+| `n`, or just Enter | `False` |
+| `maybe`, or even `yes` | nothing yet: `Please enter Y or N`, and it asks again |
+| Ctrl-D or Ctrl-C | nothing: it raises `EOFError` or `KeyboardInterrupt`, which ends the whole run |
+
+**`dispatch`**, when the call itself is wrong. This is the gap lesson 3 closes:
+
+| Call | What happens |
+|---|---|
+| `read_file` with `{oops` | raises `JSONDecodeError` |
+| `read_file({"file": "x"})` | raises `TypeError: ... got an unexpected keyword argument 'file'` |
+| `list_files({"pattern": "/tmp/*"})` | raises `NotImplementedError: Non-relative patterns are unsupported` |
 
 ## If something goes wrong
 
