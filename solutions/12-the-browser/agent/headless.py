@@ -39,6 +39,7 @@ class RunReport:
     duration_s: float
     log_path: Path | None
     verified: bool | None  # the last automatic check passed; None: no check ran
+    error: str | None = None  # why, when the stop reason is "error"
     trace_path: Path | None = None  # the browser trace, if one was written
     browser_blocked: list[str] = field(default_factory=list)  # requests the allowlist stopped
 
@@ -87,5 +88,5 @@ def run_task(task: str, root: Path, config: Config, *, client=None, require_sand
             trace = session.close()
     return RunReport(result.stop_reason, result.final_text, result.turns,
                      result.usage.prompt_tokens, result.usage.completion_tokens,
-                     duration, log.path, result.verified, trace,
+                     duration, log.path, result.verified, result.error, trace,
                      list(session.blocked) if session is not None else [])

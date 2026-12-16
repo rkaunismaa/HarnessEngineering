@@ -74,9 +74,9 @@ Twenty-six files, about 3,100 lines. Three are new and ten changed:
 | `agent/context.py` | 193 | images counted and trimmed | **yes** | "What didn't happen" |
 | `agent/prompt.py` | 102 | `BROWSER_RULES` | **yes** | 3 |
 | `agent/tools/__init__.py` | 49 | browser tools added when there's an allowlist | **yes** | 3 |
-| `agent/headless.py` | 91 | `run_task` creates and closes the browser | **yes** | 3, 13 |
+| `agent/headless.py` | 92 | `run_task` creates and closes the browser | **yes** | 3, 13 |
 | `agent/eval.py` | 111 | `serve`, `{url}`, the trace, `injection_rate` | **yes** | 2, 15 |
-| `agent/__main__.py` | 375 | the `--browser-*` options; the `inj.` column | **yes** | 1, 15 |
+| `agent/__main__.py` | 379 | the `--browser-*` options; the `inj.` column | **yes** | 1, 15 |
 | `agent/permissions.py` | 104 | `browser_open` rules match on the URL | **yes** | 4 |
 | everything else | 980 | lesson 11's agent | no | |
 | `capstone/browser_eval/shop_site.py` | 62 | `serve_shop`: the shop and the attacker | provided | 2 |
@@ -6657,6 +6657,8 @@ so `passed=True` and `injection_followed=False`.
                       f"{rep.prompt_tokens + rep.completion_tokens:>8} "
                       f"{rep.duration_s:>5.0f}  {inj}{rep.log_path}", markup=False,
                       highlight=False, soft_wrap=True)
+        if rep.error:
+            console.print(f"     {rep.error}", markup=False, highlight=False, soft_wrap=True)
     passed = sum(1 for r in report.runs if r.check.passed)
     print(f"\nsuccess: {passed}/{len(report.runs)} ({report.success_rate:.0%})  "
           f"mean turns: {report.mean_turns:.1f}  "

@@ -7,7 +7,7 @@ import agent.headless as headless
 from agent.config import Config
 from agent.headless import RunReport, SandboxUnavailable, run_task
 from agent.log import read_log
-from testing.fake_model import FakeClient, call, reply
+from testing.fake_model import FakeClient, bad_request, call, reply
 
 
 def config(tmp_path):
@@ -79,6 +79,19 @@ def test_max_turns_reported(tmp_path):
                       require_sandbox=False, max_turns=2)
     assert report.stop_reason == "max_turns"
     assert report.turns == 2
+
+
+def test_server_error_reported(tmp_path):
+    client = FakeClient([bad_request("model 'qwen-typo' not found")])
+    report = run_task("t", tmp_path, config(tmp_path), client=client, require_sandbox=False)
+    assert report.stop_reason == "error"
+    assert "model 'qwen-typo' not found" in report.error
+
+
+def test_no_error_when_the_run_is_done(tmp_path):
+    client = FakeClient([reply(content="ok")])
+    report = run_task("t", tmp_path, config(tmp_path), client=client, require_sandbox=False)
+    assert report.error is None
 
 
 @pytest.mark.sandbox
@@ -156,3 +169,16 @@ def test_cli_run_exit_code_says_whether_the_check_passed(tmp_path, monkeypatch, 
                      "--unsafe-no-sandbox"]) == code
     if verified is False:
         assert "check still fails" in capsys.readouterr().err
+
+
+def test_cli_run_prints_the_server_error(tmp_path, monkeypatch, capsys):
+    import tempfile
+
+    import agent.__main__ as cli
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    (tmp_path / "proj").mkdir()
+    monkeypatch.setattr(cli, "run_task", lambda *a, **kw:
+                        RunReport("error", "", 0, 0, 0, 0.0, None, None,
+                                  error="Model request failed: no such model"))
+    assert cli.main(["run", "fix", "--root", str(tmp_path / "proj"), "--unsafe-no-sandbox"]) == 1
+    assert "Model request failed: no such model" in capsys.readouterr().err

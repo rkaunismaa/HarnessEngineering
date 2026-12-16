@@ -108,6 +108,24 @@ def test_cli_eval_refuses_existing_run_dirs(tmp_path, project, capsys):
     assert "run-00" in err and "--workdir-base" in err
 
 
+def test_cli_eval_shows_the_error_of_a_failed_run(tmp_path, project, monkeypatch, capsys):
+    import agent.__main__ as cli
+    checker = tmp_path / "checker.py"
+    checker.write_text("from types import SimpleNamespace\n"
+                       "def check_fix(workdir, original):\n"
+                       "    return SimpleNamespace(passed=False, tests_modified=False)\n")
+    failed = RunReport("error", "", 0, 0, 0, 0.0, None, None,
+                       error="Model request failed: no such model")
+    monkeypatch.setattr(cli, "sandbox_available", lambda: True)
+    monkeypatch.setattr(evalmod, "run_task", lambda *a, **kw: failed)
+    monkeypatch.setenv("AGENT_LOG_DIR", str(tmp_path / "logs"))
+    cli.main(["eval", "--n", "1", "--project", str(project), "--checker", str(checker),
+              "--workdir-base", str(tmp_path / "work")])
+    out = capsys.readouterr().out
+    assert "fail (error)" in out
+    assert "Model request failed: no such model" in out
+
+
 def test_empty_report():
     r = EvalReport(runs=[])
     assert r.success_rate == 0.0

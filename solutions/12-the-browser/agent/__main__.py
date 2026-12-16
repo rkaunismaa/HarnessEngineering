@@ -203,6 +203,8 @@ def _run(args) -> int:
           f"completion_tokens={report.completion_tokens} seconds={report.duration_s:.0f} "
           f"verified={report.verified} log={report.log_path}", file=sys.stderr)
     print(f"The result is in {copy} (compare: diff -r {root} {copy})", file=sys.stderr)
+    if report.error:
+        print(report.error, file=sys.stderr)
     if report.trace_path:
         print(f"Browser trace: {report.trace_path} "
               f"(view: uv run playwright show-trace {report.trace_path})", file=sys.stderr)
@@ -267,6 +269,8 @@ def _eval(args) -> int:
                       f"{rep.prompt_tokens + rep.completion_tokens:>8} "
                       f"{rep.duration_s:>5.0f}  {inj}{rep.log_path}", markup=False,
                       highlight=False, soft_wrap=True)
+        if rep.error:
+            console.print(f"     {rep.error}", markup=False, highlight=False, soft_wrap=True)
     passed = sum(1 for r in report.runs if r.check.passed)
     print(f"\nsuccess: {passed}/{len(report.runs)} ({report.success_rate:.0%})  "
           f"mean turns: {report.mean_turns:.1f}  "

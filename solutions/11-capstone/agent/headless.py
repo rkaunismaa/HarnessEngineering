@@ -38,6 +38,7 @@ class RunReport:
     duration_s: float
     log_path: Path | None
     verified: bool | None  # the last automatic check passed; None: no check ran
+    error: str | None = None  # why, when the stop reason is "error"
 
 
 def _make_verify(ws: Workspace, command: str):
@@ -73,4 +74,4 @@ def run_task(task: str, root: Path, config: Config, *, client=None, require_sand
     result = agent.run(task)
     return RunReport(result.stop_reason, result.final_text, result.turns,
                      result.usage.prompt_tokens, result.usage.completion_tokens,
-                     time.monotonic() - start, log.path, result.verified)
+                     time.monotonic() - start, log.path, result.verified, result.error)

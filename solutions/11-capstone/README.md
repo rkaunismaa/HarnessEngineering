@@ -8,9 +8,9 @@ To run this solution without touching your own `agent/` folder, use `uv run pyth
 
 | File | Lesson 10 | Lesson 11 | Status |
 |---|---|---|---|
-| `agent/headless.py` | | 76 lines | **new**: run one task with nobody at the keyboard, and report what happened |
+| `agent/headless.py` | | 77 lines | **new**: run one task with nobody at the keyboard, and report what happened |
 | `agent/eval.py` | | 70 lines | **new**: run a task many times on fresh copies of a project, check each, and count |
-| `agent/__main__.py` | 171 lines | 282 lines | **changed**: the `run` and `eval` commands |
+| `agent/__main__.py` | 171 lines | 286 lines | **changed**: the `run` and `eval` commands |
 | everything else | | | unchanged |
 
 **Nothing inside the agent changed.** The loop, the tools, the policy, the sandbox and the context manager are lesson 10's. The capstone is about *driving* the agent and *measuring* it.
@@ -55,7 +55,7 @@ def run_task(task, root, config, *, client=None, require_sandbox=True,
     return RunReport(...)
 ```
 
-**What it does:** builds the same agent `ask` does, with every lesson's features, but with nobody to ask. It runs the task in `root` and returns a `RunReport`: `stop_reason`, `final_text`, `turns`, `prompt_tokens`, `completion_tokens`, `duration_s`, `log_path` and `verified`.
+**What it does:** builds the same agent `ask` does, with every lesson's features, but with nobody to ask. It runs the task in `root` and returns a `RunReport`: `stop_reason`, `final_text`, `turns`, `prompt_tokens`, `completion_tokens`, `duration_s`, `log_path`, `verified` and `error` (the server's message, if a request failed).
 
 **Why it's written this way:**
 
@@ -98,7 +98,7 @@ return EvalReport(runs)
 - **It copies `DIR` to a new temporary folder first** (leaving out `.git`, `__pycache__` and `.pytest_cache`), and works there. With every call allowed, the agent can't damage your project, and you can see what it changed with the `diff -r` command it prints.
 - **The verify step is on by default** (`--verify` defaults to `pytest -q`), since nobody is there to check the result.
 - **Without a sandbox it refuses**, deletes the copy, and explains. `--unsafe-no-sandbox` overrides that, with a warning.
-- **The answer goes to stdout, and a one-line summary to stderr:** stop reason, turns, tokens, seconds, `verified` and the log's path. The exit status is 0 only for `done`, and 1 if the check still fails at the end (`The automatic check still fails.`), so a script can tell.
+- **The answer goes to stdout, and a one-line summary to stderr:** stop reason, turns, tokens, seconds, `verified` and the log's path. If a request failed, the server's message follows. The exit status is 0 only for `done`, and 1 if the check still fails at the end (`The automatic check still fails.`), so a script can tell.
 
 **`python -m agent eval`** runs the capstone by default: `--project capstone/buggy_project`, `--checker capstone/eval/check.py`, `--n 10`, and the default task and verify command.
 
@@ -115,7 +115,7 @@ run  result   turns   tokens  secs  log
 success: 7/10 (70%)  mean turns: 11.4  mean prompt tokens: 41210  mean seconds: 88
 ```
 
-(That table is only an example of the layout.) `tests!` marks a run that changed the tests, which is a failure however the tests then came out. A run that ended other than `done` shows its stop reason too.
+(That table is only an example of the layout.) `tests!` marks a run that changed the tests, which is a failure however the tests then came out. A run that ended other than `done` shows its stop reason too, and a run that ended with `error` has the server's message on the line below.
 
 ## What's still missing
 

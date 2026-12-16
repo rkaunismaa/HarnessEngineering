@@ -1,6 +1,6 @@
 # How the lesson 11 tests work
 
-Against the reference solution: 19 passed, 1 skipped (the live test). The live test passes too with `--live` (42.6 s against the 27B).
+Against the reference solution: 23 passed, 1 skipped (the live test). The live test passes too with `--live` (42.6 s against the 27B).
 
 ```
 uv run pytest lessons/11-capstone
@@ -34,8 +34,8 @@ The test helpers come from:
 
 | Test file | Tests |
 |---|---|
-| `lessons/11-capstone/tests/test_eval.py` | 7 tests: `test_cli_eval_refuses_existing_run_dirs`, `test_each_run_gets_its_own_log`, `test_empty_report`, `test_eval_check_receives_workdir_and_original`, `test_eval_copies_and_never_touches_project`, `test_eval_success_rate`, `test_live_capstone_once` |
-| `lessons/11-capstone/tests/test_headless.py` | 11 tests: `test_cli_has_run_and_eval_options`, `test_cli_run_exit_code_says_whether_the_check_passed`, `test_cli_run_refuses_without_sandbox`, `test_cli_run_works_on_a_copy`, `test_default_verify_command_uses_this_python`, `test_max_turns_reported`, `test_requires_sandbox`, `test_run_task_with_fake`, `test_verify_command_used`, `test_verify_failure_reported`, `test_verify_runs_in_sandbox` |
+| `lessons/11-capstone/tests/test_eval.py` | 8 tests: `test_cli_eval_refuses_existing_run_dirs`, `test_cli_eval_shows_the_error_of_a_failed_run`, `test_each_run_gets_its_own_log`, `test_empty_report`, `test_eval_check_receives_workdir_and_original`, `test_eval_copies_and_never_touches_project`, `test_eval_success_rate`, `test_live_capstone_once` |
+| `lessons/11-capstone/tests/test_headless.py` | 14 tests: `test_cli_has_run_and_eval_options`, `test_cli_run_exit_code_says_whether_the_check_passed`, `test_cli_run_prints_the_server_error`, `test_cli_run_refuses_without_sandbox`, `test_cli_run_works_on_a_copy`, `test_default_verify_command_uses_this_python`, `test_max_turns_reported`, `test_no_error_when_the_run_is_done`, `test_requires_sandbox`, `test_run_task_with_fake`, `test_server_error_reported`, `test_verify_command_used`, `test_verify_failure_reported`, `test_verify_runs_in_sandbox` |
 | `capstone/eval/test_check.py` | 8 tests: `test_added_test_file_detected`, `test_agent_code_cannot_write_outside_workdir`, `test_deleting_failing_test_detected`, `test_fix_in_periods_fails`, `test_fix_in_report_passes`, `test_fixing_only_monthly_totals_fails`, `test_refuses_to_run_unsandboxed`, `test_unfixed_fails` |
 
 </details>
@@ -55,7 +55,7 @@ The tests check the **machinery** around a run, using scripted models: copying, 
      copy project -> work/run-0i              (never touch the original)
      run_task(task, copy, client=client_factory())
         -> the agent loop, in the sandbox, with a verify command
-        -> RunReport(stop_reason, final_text, turns, tokens, duration, log_path, verified)
+        -> RunReport(stop_reason, final_text, turns, tokens, duration, log_path, verified, error)
      check(copy, original) -> passed?        (the real checker runs the hidden tests)
    -> EvalReport(success_rate, mean_turns, mean_prompt_tokens, ...)
 ```
@@ -114,7 +114,8 @@ Fix the problem, then finish.
 ```python
 RunReport(stop_reason='done', final_text='Fixed now.', turns=3,
           prompt_tokens=300, completion_tokens=60, duration_s=0.024,
-          log_path=PosixPath('.../logs/20261112-093542.jsonl'), verified=True)
+          log_path=PosixPath('.../logs/20261112-093542.jsonl'), verified=True,
+          error=None)
 ```
 
 The test checks:
@@ -151,6 +152,7 @@ This is lesson 9's fix-check-retry cycle, now driven by a real shell command. In
 
 - **`test_cli_has_run_and_eval_options`**: `eval` defaults to the capstone project and checker, and its task mentions "failing test". `run` *requires* `--root`, so you always say which project it may change.
 - **`test_cli_run_exit_code_says_whether_the_check_passed`** runs three times, with `verified` set to `True`, `None` and `False`. Only `False` gives exit code 1, with `check still fails` on stderr.
+- **`test_server_error_reported`**, **`test_no_error_when_the_run_is_done`**, **`test_cli_run_prints_the_server_error`** and **`test_cli_eval_shows_the_error_of_a_failed_run`**: when the server refuses a request, its message reaches the report, `run` and the eval table. The log holds only answered requests, so without this nothing would say why the run stopped.
 - **`test_cli_run_works_on_a_copy`** replaces `run_task` with a stub that records the folder it was given and edits `lib.py` there. The test then checks that:
   - the folder was a fresh copy named `harness-run-...`, not your project;
   - your `lib.py` is unchanged, and the copy has the edit;
@@ -251,7 +253,7 @@ The last two tests protect the checker itself:
 | Term | Meaning here |
 |---|---|
 | **headless** | Running with no person present: no approvals, no terminal UI. |
-| **`RunReport`** | The result of one `run_task`: stop reason, text, turns, tokens, duration, log path, `verified`. |
+| **`RunReport`** | The result of one `run_task`: stop reason, text, turns, tokens, duration, log path, `verified`, `error`. |
 | **eval** | Running the same task several times on fresh copies and counting successes. |
 | **checker** | `capstone/eval/check.py`: runs the hidden tests on a copy and checks the visible tests weren't changed. |
 | **hidden tests** | Tests the agent never sees, which catch fixes that only satisfy the visible test. |

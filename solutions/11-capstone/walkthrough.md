@@ -63,9 +63,9 @@ Twenty-two files, about 2,270 lines, plus an `agent/__init__.py` that holds only
 
 | File | Lines | What's in it | Changed since lesson 10? | Used in step |
 |---|---|---|---|---|
-| `agent/headless.py` | 76 | `run_task`, `RunReport`, `_make_verify` | **new** | 3, 10 |
+| `agent/headless.py` | 77 | `run_task`, `RunReport`, `_make_verify` | **new** | 3, 10 |
 | `agent/eval.py` | 70 | `run_eval`, `EvalReport` | **new** | 12 |
-| `agent/__main__.py` | 279 | `_run`, `_eval`, the two new commands | **yes** | 1, 2, 10, 12 |
+| `agent/__main__.py` | 286 | `_run`, `_eval`, the two new commands | **yes** | 1, 2, 10, 12 |
 | everything else | 1826 | lesson 10's agent | no | 4 to 9 |
 | `capstone/eval/check.py` | | `check_fix`: the checker | provided | 11, 12 |
 
@@ -150,6 +150,8 @@ def _run(args) -> int:
           f"completion_tokens={report.completion_tokens} seconds={report.duration_s:.0f} "
           f"verified={report.verified} log={report.log_path}", file=sys.stderr)
     print(f"The result is in {copy} (compare: diff -r {root} {copy})", file=sys.stderr)
+    if report.error:
+        print(report.error, file=sys.stderr)
     if report.verified is False:
         print("The automatic check still fails.", file=sys.stderr)
         return 1
@@ -163,6 +165,7 @@ The copy goes to `/tmp/harness-run-x9f_e0dr`, and its path is printed straight a
 - **A copy, always.** Every tool call will be allowed, including `bash` commands nobody reviews. Your project is never touched. You can compare the copy with it afterwards.
 - **`__pycache__`, `.pytest_cache` and `.git` are left out.** They aren't the project, and `.git` could be large.
 - **No sandbox, no run**, unless you say `--unsafe-no-sandbox`, and then you get a warning.
+- **The server's error is printed** if a request failed. The log holds only requests that were answered, so this is the only place to see why.
 - **The exit code says whether it worked:** 0 only if the run ended with "done" and the check didn't fail. A script can rely on it.
 
 ## Step 3. `run_task` builds an agent with nobody to ask
@@ -193,7 +196,7 @@ def run_task(task: str, root: Path, config: Config, *, client=None, require_sand
     result = agent.run(task)
     return RunReport(result.stop_reason, result.final_text, result.turns,
                      result.usage.prompt_tokens, result.usage.completion_tokens,
-                     time.monotonic() - start, log.path, result.verified)
+                     time.monotonic() - start, log.path, result.verified, result.error)
 ```
 
 ```python
@@ -3552,7 +3555,9 @@ The last row matters for `run`: on a project without tests, the default check ca
 | the server refuses the request | `error` | empty | 0 | `None` |
 | a sandbox is required, and `bwrap` doesn't work | no report: it raises `SandboxUnavailable` | | | |
 
-**`done` means only that the model stopped.** In the fourth row it said it was finished, and the check says otherwise. That's why `verified` is a separate field, and why `None` (no check ran) isn't the same as `False`. The report doesn't hold the server's error message, and a refused request isn't written to the log either. So when a run ends with `error`, this version can't tell you why: run the same task with `ask`, which prints the message.
+**`done` means only that the model stopped.** In the fourth row it said it was finished, and the check says otherwise. That's why `verified` is a separate field, and why `None` (no check ran) isn't the same as `False`.
+
+**When the server refuses the request, `error` says why**, for example `Model request failed: unknown model`. In every other row it's `None`. The first version left the message out of the report. A refused request isn't written to the log either, so all you saw was `[error] turns=0`.
 
 **`_run`**: what a script sees. The final text goes to stdout and everything else to stderr.
 
@@ -3561,7 +3566,7 @@ The last row matters for `run`: on a project without tests, the default check ca
 | done, and the check passes | `0` | `Fixed.` | `The result is in /tmp/harness-run-...` |
 | done, and the check fails | `1` | `Fixed.` | `The automatic check still fails.` |
 | it reaches `--max-turns` | `1` | an empty line | `The result is in /tmp/harness-run-...` |
-| the server refuses the request | `1` | an empty line | `The result is in /tmp/harness-run-...` |
+| the server refuses the request | `1` | an empty line | `Model request failed: unknown model` |
 | `--root /nope` | `1` | nothing | `No such directory: /nope` |
 | no working sandbox | `1` | nothing | `Refusing to run without a sandbox. Pass --unsafe-no-sandbox to run anyway.` |
 
@@ -3590,7 +3595,7 @@ Check the exit code, not the text: the first two rows print the same `Fixed.`
 
 One bad run moves the averages a lot: no run took 13 turns, and three of the four took 8 or fewer. Read the rows, not just the last line.
 
-**`_eval`**: the `result` column, from an eval of four scripted runs:
+**`_eval`**: the `result` column, from scripted runs:
 
 | What the run did | `result` |
 |---|---|
@@ -3598,8 +3603,9 @@ One bad run moves the averages a lot: no run took 13 turns, and three of the fou
 | changed nothing | `fail` |
 | deleted a test file | `tests!` |
 | fixed both lines, but kept calling tools until the limit of 50 | `pass (max_turns)` |
+| never got an answer from the server | `fail (error)`, with the server's message on the line below |
 
-The last one counts as a success, because the checker looks at the files, not at how the run ended. And `_eval` itself returns `0` whenever the eval could run, even if every run in it failed. It returns `1` only if it couldn't start:
+The `pass (max_turns)` run counts as a success, because the checker looks at the files, not at how the run ended. And `_eval` itself returns `0` whenever the eval could run, even if every run in it failed. It returns `1` only if it couldn't start:
 
 | Problem | Message |
 |---|---|
