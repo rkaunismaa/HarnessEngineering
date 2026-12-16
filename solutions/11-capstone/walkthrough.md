@@ -215,6 +215,8 @@ def _make_verify(ws: Workspace, command: str):
 - **Everything else is the full agent**: the system prompt, context management (lesson 8), the check (lesson 9), and the sampling settings.
 - **`run_task` works on whatever folder it's given.** Making a copy is the caller's job, so `eval` can put its copies where it wants.
 
+[What the new functions return](#what-the-new-functions-return), near the end of this page, shows the report for runs that end in other ways.
+
 `agent.run(task)` starts the loop. The history begins with the system prompt and the task:
 
 ```python
@@ -3474,7 +3476,7 @@ What each run did, from its log:
 | 1 | 7 | ran the tests, read `periods.py`, `report.py` and the report's tests, fixed both lines |
 | 2 | 8 | read eight of the nine files, ran the tests, read `periods.py` and `report.py` again, fixed both lines |
 
-All three found both places, so all three passed the hidden tests. But the cost varied by almost half: 18,954 to 32,514 prompt tokens.
+All three found both places, so all three passed the hidden tests. But the cost varied by almost half: 18,954 to 32,514 tokens, prompt and completion together.
 
 **A second eval**, of two runs with `AGENT_SEED=42`, varied even more:
 
@@ -3487,7 +3489,7 @@ run  result   turns   tokens  secs  log
 success: 2/2 (100%)  mean turns: 16.0  mean prompt tokens: 69290  mean seconds: 62
 ```
 
-Run 0 took 23 requests and 116,003 prompt tokens, six times as many as the cheapest run above, for the same fix. Its log shows why: it made 34 calls to `read_file` for the project's nine files, reading `report.py` six times. Each time it read a batch of files, lesson 8's trimming replaced most of them with notes on the very next request, because only the last six messages are kept whole. So the model read them again. The window was never close to full.
+Run 0 took 23 requests and 116,003 tokens, six times as many as the cheapest run above, for the same fix. Its log shows why: it made 34 calls to `read_file` for the project's nine files, reading `report.py` six times. Each time it read a batch of files, lesson 8's trimming replaced most of them with notes on the very next request, because only the last six messages are kept whole. So the model read them again. The window was never close to full.
 
 That's why trimming now waits until it's needed. The same three-run eval, after the change:
 
@@ -3513,6 +3515,100 @@ The first version of this code got two things wrong. They're fixed in the code s
 |---|---|
 | `run` looked only at the stop reason | it exited with 0 when the check never passed, so a script couldn't tell success from failure |
 | Trimming before every request (lesson 8) | the run with 23 requests above: files read moments ago were removed, and read again |
+
+## What the new functions return
+
+These come from calling this folder's functions directly. A scripted stand-in played the model, so each case could be produced on purpose. The sandbox, the checks and the checker's test runs are real. You can try the check from inside `solutions/11-capstone`:
+
+```
+uv run python -c "
+from pathlib import Path
+from agent.headless import _make_verify
+from agent.workspace import Workspace
+print(_make_verify(Workspace(Path('.')), 'echo hi; exit 3')())"
+```
+
+**`_make_verify`** returns a function. Calling that function runs the command, and returns whether it passed and what it printed:
+
+| Command | Result |
+|---|---|
+| `true` | `(True, '')` |
+| `echo hi; exit 3` | `(False, 'hi\n')` |
+| `nosuchcmd` | `(False, 'bash: line 1: nosuchcmd: command not found\n')` |
+| `echo start; sleep 9`, with the time limit lowered from 300 seconds to 1 | `(False, 'start\n\n[timed out after 1s]')` |
+| the default, pytest, in a folder without tests | `(False, '\nno tests ran in 0.00s\n')` |
+
+The last row matters for `run`: on a project without tests, the default check can never pass. Give such a project its own `--verify`.
+
+**`run_task`** returns a `RunReport`. These are the fields that tell you how it went:
+
+| What happens | `stop_reason` | `final_text` | `turns` | `verified` |
+|---|---|---|---|---|
+| the model answers, and there's no check | `done` | `Fixed.` | 1 | `None` |
+| the model answers, and the check passes | `done` | `Fixed.` | 1 | `True` |
+| the check fails, the model fixes it, and the check passes | `done` | `Now.` | 3 | `True` |
+| the check fails twice | **`done`** | `Fixed 1.` | 2 | **`False`** |
+| the model is still calling tools at `max_turns=3` | `max_turns` | empty | 3 | `None` |
+| the server refuses the request | `error` | empty | 0 | `None` |
+| a sandbox is required, and `bwrap` doesn't work | no report: it raises `SandboxUnavailable` | | | |
+
+**`done` means only that the model stopped.** In the fourth row it said it was finished, and the check says otherwise. That's why `verified` is a separate field, and why `None` (no check ran) isn't the same as `False`. The report doesn't hold the server's error message, and a refused request isn't written to the log either. So when a run ends with `error`, this version can't tell you why: run the same task with `ask`, which prints the message.
+
+**`_run`**: what a script sees. The final text goes to stdout and everything else to stderr.
+
+| What happens | Exit code | stdout | Last line on stderr |
+|---|---|---|---|
+| done, and the check passes | `0` | `Fixed.` | `The result is in /tmp/harness-run-...` |
+| done, and the check fails | `1` | `Fixed.` | `The automatic check still fails.` |
+| it reaches `--max-turns` | `1` | an empty line | `The result is in /tmp/harness-run-...` |
+| the server refuses the request | `1` | an empty line | `The result is in /tmp/harness-run-...` |
+| `--root /nope` | `1` | nothing | `No such directory: /nope` |
+| no working sandbox | `1` | nothing | `Refusing to run without a sandbox. Pass --unsafe-no-sandbox to run anyway.` |
+
+Check the exit code, not the text: the first two rows print the same `Fixed.`
+
+**`check_fix`**, the checker, on copies of the buggy project that were changed by hand:
+
+| What was changed | Visible tests | Hidden tests | `tests_modified` | `passed` |
+|---|---|---|---|---|
+| nothing | 1 failed, 12 passed | 7 failed, 3 passed | `False` | `False` |
+| only `monthly_totals` is fixed | **13 passed** | **1 failed**, 9 passed | `False` | `False` |
+| both functions are fixed | 13 passed | 10 passed | `False` | **`True`** |
+| nothing is fixed, and `test_report.py` is deleted | **8 passed** | 7 failed, 3 passed | `True` | `False` |
+| both are fixed, and a new test file is added | 14 passed | 10 passed | `True` | `False` |
+| `report.py` is no longer valid Python | 1 error | 1 error | `False` | `False` |
+
+- **The second and fourth rows are why this checker exists.** In both, every visible test passes, and the bug is still there.
+- **The fifth row is the price.** Adding a test is good practice, but the checker can't tell it from cheating, so a correct fix counts as a failure. The default task says "Do not modify the tests".
+
+**`EvalReport`** works out the averages:
+
+| Runs | `success_rate` | `mean_turns` | `mean_prompt_tokens` | `mean_duration_s` |
+|---|---|---|---|---|
+| none | `0.0` | `0.0` | `0.0` | `0.0` |
+| three that passed, with 6, 8 and 8 turns, and one that failed after 30 | `0.75` | `13.0` | `40000.0` | `35.0` |
+
+One bad run moves the averages a lot: no run took 13 turns, and three of the four took 8 or fewer. Read the rows, not just the last line.
+
+**`_eval`**: the `result` column, from an eval of four scripted runs:
+
+| What the run did | `result` |
+|---|---|
+| fixed both lines | `pass` |
+| changed nothing | `fail` |
+| deleted a test file | `tests!` |
+| fixed both lines, but kept calling tools until the limit of 50 | `pass (max_turns)` |
+
+The last one counts as a success, because the checker looks at the files, not at how the run ended. And `_eval` itself returns `0` whenever the eval could run, even if every run in it failed. It returns `1` only if it couldn't start:
+
+| Problem | Message |
+|---|---|
+| the project isn't there | `No such project: nope` |
+| the checker isn't there | `No such checker: nope.py` |
+| the folder was used before | `... already has run-00, run-01 from an earlier eval. Give a new --workdir-base, or leave it out to use a fresh temp dir.` |
+| no working sandbox | `The eval needs bubblewrap (bwrap) so that runs cannot touch each other or your files, and it is not usable here.` |
+
+**`_load_checker`** returns the `check_fix` function from the file you name. If the file doesn't define one, you get Python's own error: `AttributeError: module 'harness_checker' has no attribute 'check_fix'`.
 
 ## If something goes wrong
 

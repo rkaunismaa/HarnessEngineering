@@ -839,6 +839,8 @@ self.messages == [
 - **The same log, with its own label.** `log.with_agent("subagent-1")` was prepared in lesson 1 for this.
 - **The import is inside the function**, because `loop.py` imports the tools. At the top of the file, each would need the other to load first.
 
+[What the new functions return](#what-the-new-functions-return), near the end of this page, shows what comes back when the helper fails, runs out of turns or writes too much.
+
 ## Step 7. Request 3: the helper reads the files
 
 This is the helper's first request. Compare it with request 2: a different system prompt, three tools instead of eight, and none of the conversation.
@@ -4404,6 +4406,65 @@ The first version of this code got three things wrong. They're fixed in the code
 | Not passing on the sampling settings | `AGENT_SEED` and `AGENT_TEMPERATURE` didn't reach the helper, so no run with a helper was repeatable |
 
 All three have the same cause. A helper is a second agent **inside** the first one's tool call, so each thing they share, or don't, has to be decided on purpose.
+
+## What the new functions return
+
+These come from calling this folder's functions directly, on a folder with two small files. A scripted stand-in played the model, so each case could be produced on purpose. You can try `subset` from inside `solutions/10-subagents`:
+
+```
+uv run python -c "
+from pathlib import Path
+from agent.tools import make_default_tools
+from agent.workspace import Workspace
+tools = make_default_tools(Workspace(Path('.')))
+print([s['function']['name'] for s in tools.subset(['read_file', 'nope']).schemas()])"
+```
+
+**`make_default_tools`**: is there a `subagent` tool?
+
+| Called with | Tools |
+|---|---|
+| only a workspace | `read_file`, `list_files`, `search`, `edit_file`, `write_file`, `bash`, `todo_write` |
+| a client but no model | the same seven |
+| a client and a model | the same seven, and `subagent` |
+
+**`ToolRegistry.subset`**: what may the helper use?
+
+| Names asked for | Tools in the new registry |
+|---|---|
+| `read_file`, `list_files`, `search` | those three |
+| `read_file`, `nope` | `read_file`: a name that doesn't exist is skipped, without an error |
+| none | none |
+
+Calling `bash` through a registry that holds only `read_file` returns `Error: unknown tool 'bash'. Available tools: read_file`. So the helper's limits don't depend on it following its prompt: the other tools aren't there.
+
+**`subagent`**: what does the main agent get back?
+
+| What happens in the helper | Requests | What the main agent gets |
+|---|---|---|
+| it answers at once | 1 | `a.py, line 1.` |
+| it reads `a.py`, then answers | 2 | ``a.py, line 1: `x = 1` ``: only the answer, not the file |
+| its answer is 4,000 characters long | 1 | all of it |
+| its answer is 10,000 characters long | 1 | 4,037 characters: the first and last 2,000, with `[... 6000 characters truncated ...]` between them |
+| its answer has no text | 1 | an empty string, with nothing to say that something went wrong |
+| it never stops calling tools | 20 | `Subagent stopped after 20 turns without finishing.` |
+| the server can't be reached | 1 | `Error: subagent failed: Model request failed: Connection error.` |
+| you press Ctrl-C | 1 | nothing: `KeyboardInterrupt` goes on to the main agent, and ends its turn too |
+| the main agent leaves out `task` | 0 | `Error: missing required parameter 'task'`: lesson 3's check, before any helper starts |
+
+Almost every way to fail comes back as text. The main agent's loop doesn't need to know that a tool can contain another agent: it sees one call and one result.
+
+When 20 requests weren't enough, everything the helper found is lost. The main agent learns only that it didn't finish.
+
+**What the two agents share, and what they don't:**
+
+| Test | Result |
+|---|---|
+| the helper calls `write_file` | the helper gets `Error: unknown tool 'write_file'. Available tools: read_file, list_files, search`, and no file is written |
+| you have a deny rule, `read_file(secret*)`, and the helper reads `secret.txt` | the helper gets `Error: this call is blocked by a deny rule.` |
+| the helper reads `a.py`, then the main agent edits it | `Error: read the file with read_file before editing it.` |
+| the main agent reads `a.py`, a helper runs, then the main agent edits it | `Edited a.py (1 replacement).`: the helper didn't disturb the main agent's list |
+| two helpers run, one after the other | their requests are logged as `subagent-1` and `subagent-2` |
 
 ## If something goes wrong
 
