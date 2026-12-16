@@ -665,6 +665,8 @@ Each piece of text or reasoning goes to the screen the moment it arrives. Each p
 
 Only the last line is valid JSON, so the tool can't start before the call is complete.
 
+[What the new functions return](#what-the-new-functions-return), near the end of this page, shows what other streams turn into.
+
 **Why it's written this way:**
 
 - **Pieces are joined with `+=`.** With `=`, the arguments would end up as `}`.
@@ -4319,6 +4321,68 @@ Each entry was written when its request ended. There's no `reasoning:` line this
 - **The model** carried on because the `openai` library's stream object stays open until Python's garbage collector finds it. Until then, LM Studio doesn't know you've gone. `accumulate` now closes it.
 
 Anything the command did *before* you pressed Ctrl-C is still done. After interrupting a command that changes things, check how far it got.
+
+## What the new functions return
+
+These come from calling this folder's functions directly, with small made-up inputs. You can do the same from inside `solutions/07-the-terminal`:
+
+```
+uv run python -c "from agent.cli import preview; print(preview('a\nb\nc\nd\ne'))"
+```
+
+**`accumulate`** takes the stream's chunks and returns three things: the message, the usage, and the finish reason. The left column shows only the part of each chunk that matters.
+
+| Chunks | Message | Usage | Finish reason |
+|---|---|---|---|
+| `"The "`, `"answer"`, `" is 4."`, then `stop`, then usage | `content: "The answer is 4."` | `Usage(120, 6)` | `stop` |
+| reasoning `"Add them."`, then `"4"`, `stop`, usage | `content: "4"`: the reasoning went to the screen, and isn't in the message | `Usage(120, 9)` | `stop` |
+| call 0 `read_file` with `""`, then `{"path":`, then `"calc.py"}` | `content: None`, one call with arguments `{"path":"calc.py"}` | `Usage(120, 20)` | `tool_calls` |
+| call 0 starts, call 1 starts, call 0's arguments, call 1's arguments | two calls, each with its own arguments: `{"path":"a.py"}` and `{"path":"b.py"}` | `None`: no usage chunk was sent | `tool_calls` |
+| call 0 with `{"path":"ca`, then `length` | one call with arguments `{"path":"ca`, as they are | `None` | `length` |
+| `"Hi"`, and then the stream just ends | `content: "Hi"` | `None` | `None` |
+| `"1 2 3"`, `" 4"`, then Ctrl-C | nothing is returned: `KeyboardInterrupt` carries on, with `content: "1 2 3 4"` in `exc.partial` | | |
+
+- **The result looks the same as a reply that wasn't streamed.** That's the function's value to the agent: the rest of the loop doesn't need to know that streaming exists.
+- **It doesn't check anything.** The call cut off by `length` comes back with broken JSON. Lesson 3's argument check turns that into an error the model can read.
+
+**`preview`** decides what you see of a tool result. The model always gets the full text.
+
+| Result | What the screen shows |
+|---|---|
+| `Edited calc.py (1 replacement).` | the same |
+| 3 lines | all 3 |
+| 5 lines, `a` to `e` | `a`, `b`, `c`, then `... (2 more lines)` |
+| one line of 200 characters | all of it |
+| one line of 500 characters | the first 200, then `...` |
+| 5 lines of 150 characters | the first 200 characters, then `... (2 more lines)`. Part of the second line and all of the third are missing too, and the note doesn't count them |
+| an empty result | an empty line |
+
+**`_repair_history`** changes `self.messages` instead of returning something. What it adds at the end:
+
+| The history ends with | Added |
+|---|---|
+| your question, with no reply yet | nothing |
+| a reply with no tool calls | nothing |
+| three calls, no results | three results, each `Error: interrupted by the user.` |
+| three calls, and the first one's result | two results, for the second and third calls |
+| one call and its result | nothing |
+
+After it runs, every call has a result, whenever you pressed Ctrl-C. So the next request is always valid.
+
+**`chat_loop`** returns `0` every time. What matters is which lines reach the model, and what's printed after the turn:
+
+| You type, or the turn ends with | Sent to the model | Printed |
+|---|---|---|
+| `hi`, with spaces around it | `hi` | `(120 prompt + 6 completion tokens)` |
+| only spaces | nothing | nothing: it asks again |
+| `/reasoning`, twice | nothing | `Reasoning is hidden.`, then `Reasoning is shown.` |
+| `/help` | nothing | `Unknown command. Commands: /reasoning toggles showing the model's reasoning, /exit quits.` |
+| `/exit`, `/quit` or Ctrl-D | nothing | nothing more: the session ends |
+| a turn stopped by Ctrl-C | `hi` | `Interrupted.`, then the token line |
+| a turn that failed | `hi` | the error, such as `Model request failed: boom`, then the token line |
+| a turn that used all 50 requests | `hi` | `Stopped after 50 requests without a final answer.`, then the token line |
+
+Anything that starts with `/` stays in the terminal. A mistyped command costs no tokens, but a question that starts with `/`, such as `/etc/hosts: what is it?`, isn't sent either.
 
 ## If something goes wrong
 

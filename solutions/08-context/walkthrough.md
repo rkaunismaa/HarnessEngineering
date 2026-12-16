@@ -218,6 +218,8 @@ def estimate_tokens(messages: list[dict]) -> int:
 
 It's crude: about four characters per token. It's used only for text the server hasn't counted yet.
 
+[What the new functions return](#what-the-new-functions-return), near the end of this page, has examples for both functions and the others in this file.
+
 ## Step 3. You type the first question
 
 `chat_loop` reads it and calls `run` (lesson 7). The history is the system message and your question:
@@ -5723,6 +5725,138 @@ def cut_tool_results(messages: list[dict], window: int) -> list[dict]:
 | Counting new messages as already counted, after a trim | a fresh result of about 25,000 tokens was ignored |
 
 **One problem remains, and it's the server's.** If the last message is yours, LM Studio doesn't refuse a request that's too big. It silently leaves out messages from the middle. This can happen if you press Ctrl-C just after two large reads and then type something else. In a test, the prompt came to 1,296 tokens instead of about 36,800, and the model started reading the files again.
+
+## What the new functions return
+
+These come from calling this folder's functions directly on small, made-up histories. You can do the same from inside `solutions/08-context`:
+
+```
+uv run python -c "from agent.context import estimate_tokens; print(estimate_tokens([{'role': 'user', 'content': 'Hi'}]))"
+```
+
+Most of the examples use this history of 12 messages. Each `tool` result is 3,000 characters long:
+
+```text
+ 0 system
+ 1 user       q1
+ 2 assistant  calls read_file
+ 3 tool       3000 characters
+ 4 assistant  answer
+ 5 user       q2
+ 6 assistant  calls read_file
+ 7 tool       3000 characters
+ 8 assistant  answer
+ 9 user       q3
+10 assistant  calls read_file
+11 tool       3000 characters
+```
+
+**`estimate_tokens`**: how big is this, roughly?
+
+| Messages | Result |
+|---|---|
+| none | `1`: the two characters `[]` |
+| one user message, `Hi` | `9`: almost all of it is the JSON around the text |
+| one message of 4,000 letters | `1009` |
+| one message of 4,000 line breaks | `2009`: JSON writes each one as two characters, `\n` |
+| one message of 4,000 Chinese characters | `6009`: JSON writes each one as six characters, like `\u6f22` |
+| the 12 messages above | `2473` |
+
+It measures the JSON text, not the words. That's good enough to decide when to look more closely, and the server's exact count replaces it after each reply.
+
+**`trim_old_tool_results`**: which results are replaced by a note?
+
+| History | Result 3 | Result 7 | Result 11 |
+|---|---|---|---|
+| the 12 messages, `keep_recent=6` | `[old tool result removed: 3000 characters]` | kept | kept |
+| `keep_recent=2` | removed | removed | kept |
+| `keep_recent=20` | kept | kept | kept |
+
+| Other cases | Result |
+|---|---|
+| one reply with 8 calls, and their 8 results at the end | all 8 kept, though only 6 messages count as recent: the model hasn't seen them yet |
+| the same, after the model has answered | the first 3 are removed |
+| an old result of 500 characters | kept |
+| an old result of 501 characters | removed |
+| trimming a history that's already trimmed | no change |
+
+With `keep_recent=6`, the estimate for the 12 messages falls from 2,473 to 1,734, without asking the model anything. All 12 messages are still there.
+
+**`cut_tool_results`**: how much of each result is left, when every result is 40,000 characters?
+
+| Results | Window | Each one becomes |
+|---|---|---|
+| 1 | 32768 | 16,422 characters |
+| 2 | 32768 | 8,230 |
+| 8 | 32768 | 2,086 |
+| 2 | 4600 | 1,188 |
+| 100 | 32768 | 238: the limit never goes below 200, so together they're more than half the window |
+| one of 50 characters, one of 40,000 | 32768 | 50 (unchanged) and 8,230 |
+
+The numbers include the note in the middle, such as `[... 23616 characters truncated ...]`.
+
+**`split_index`**: where does the part that's kept word for word start?
+
+| History | `keep_recent` | Result | Why |
+|---|---|---|---|
+| the 12 messages | 6 | `6` | message 6 is an assistant message |
+| the 12 messages | 5 | `6` | message 7 is a result, so it moves back to the call it answers |
+| the 12 messages | 3 | `9` | message 9 is your question |
+| the 12 messages | 1 | `10` | message 11 is a result, so its call is kept too |
+| the 12 messages | 20 | `1` | everything is kept except the system message, which is handled separately |
+| system, question, one reply with 8 calls, 8 results | 6 | `2` | it can't cut between a reply and its results, so all 9 messages are kept |
+
+The last row is why summarising sometimes saves almost nothing, and why `cut_tool_results` exists.
+
+**`_transcript`**: the text the model is asked to summarise. Four messages become:
+
+```text
+user: Read a.txt
+
+assistant: 
+[called read_file({"path":"a.txt"})]
+
+tool: alpha
+beta
+
+assistant: It has two lines.
+```
+
+A message of 5,000 characters is cut to its first and last 1,000. If the whole text is over 60,000 characters, only the end is kept, after the line `[earlier part omitted]`.
+
+**`compact`**: the new history. Here a stand-in for the model always answers `SUMMARY`:
+
+| `keep_recent` | Requests to the model | Messages | Message 1 of the new history |
+|---|---|---|---|
+| 6 | 1 | 12 -> 8 | `[Summary of earlier conversation]`, `SUMMARY`: a message of its own |
+| 3 | 1 | 12 -> 4 | the same two lines, then a blank line and `q3`: joined to your question, because the kept part starts with it |
+| 20 | 0 | 12 -> 12 | `q1`: there was nothing old enough to summarise |
+
+If the model's reply has no text, the summary is empty: the new history holds only `[Summary of earlier conversation]` where the old messages were, and their content is lost. This version doesn't check for that.
+
+**`error_text`** and **`is_context_overflow`**: was the request too big?
+
+| Error | `str(exc)` | `error_text` | Overflow? |
+|---|---|---|---|
+| LM Studio | `Error code: 400` | `Error code: 400 Engine protocol predict request returned 400: {"error":{"code":400,"message":"request (60052 tokens) exceeds the available context size (32768 tokens), try increasing it","type":"exceed_context_size_error"}}` | `True` |
+| LM Studio, when streaming | `Engine protocol predict request returned 400: ...`, the whole message | the same, not repeated | `True` |
+| a server whose message is already in `str(exc)` | `Error code: 400 - {'error': {'message': "This model's maximum context length is 8192 tokens."}}` | the same, not repeated | `True` |
+| a wrong model name | `Error code: 400` | `Error code: 400 unknown model` | `False` |
+| an unrelated error that says "context" | `Error code: 400` | `Error code: 400 invalid field 'context_id'` | `True`, wrongly |
+
+The first row shows why `error_text` is needed: `str(exc)` alone doesn't say what went wrong. The last row is the price of looking for one word. The harness would shorten the history and ask once more for nothing, and then report the error.
+
+**`ContextManager.needs_compaction`**, with a window of 4,600, so a limit of 3,680:
+
+| What it knows | Count used | Result |
+|---|---|---|
+| nothing from the server yet, and the 12 messages | 2,473, estimated | `False` |
+| the server counted 3,600 for those 12 | 3,600 | `False` |
+| the same, and two new messages have been added | 3,600 + 118 estimated | `True` |
+| the server counted 3,680 | 3,680 | `False`: exactly at the limit isn't over it |
+| the server counted 3,681 | 3,681 | `True` |
+| the same, after `shrank(1500)` | 2,181 | `False` |
+| after `reset()` | back to the estimate, 2,473 | `False` |
 
 ## If something goes wrong
 

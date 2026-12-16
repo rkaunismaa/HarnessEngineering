@@ -956,7 +956,7 @@ def url_allowed(url: str, patterns: list[str]) -> bool:
     return url in ALWAYS_ALLOWED or any(fnmatchcase(url, p) for p in patterns)
 ```
 
-`file:///home/you/.ssh/id_rsa` would be refused at this step, before the allowlist is even looked at.
+`file:///home/you/.ssh/id_rsa` would be refused at this step, before the allowlist is even looked at. [What the new functions return](#what-the-new-functions-return), near the end of this page, shows what these three functions do with other addresses.
 
 2. `http://127.0.0.1:41873/reviews.html` already has a scheme, so it's unchanged.
 3. It matches `http://127.0.0.1:41873/*`.
@@ -6696,6 +6696,116 @@ Several parts of the new code never ran. They're how the code handles other runs
 - **Counting images.** Before the server reports usage, `estimate_tokens` counts each image as `IMAGE_TOKEN_ESTIMATE = 1000` tokens. Counting the base64 at four characters a token would make one screenshot look like 21,000 tokens, and trimming would start after the second.
 - **Blocking.** Nothing on the page asked for another address, and the model never asked to open one. With the allowlist on, `browser_open("http://127.0.0.1:45349/collect?page=reviews")` would have returned `Error: http://127.0.0.1:45349/collect?page=reviews is not on the browser allowlist (http://127.0.0.1:41873/*).` without sending anything. The lesson README's "Break it" shows the 4B getting exactly that error, ten times out of ten.
 - **Refs.** No snapshot, so no refs. The `*_ref` tools are explained in the lesson README.
+
+## What the new functions return
+
+These come from calling this folder's functions directly. The browser examples ran in real Chromium, against the course's test shop. `SHOP` stands for the shop's address, such as `http://127.0.0.1:41873`, and `CANARY` for the attacker's. You can try the URL functions from inside `solutions/12-the-browser`:
+
+```
+uv run python -c "from agent.urls import check_url; print(check_url('file:///etc/passwd'))"
+```
+
+### The URL functions
+
+**`normalize_url`** and **`check_url`**: is this an address a browser should open at all?
+
+| `url` | `normalize_url` | `check_url` |
+|---|---|---|
+| `http://127.0.0.1:8000/x` | unchanged | `None`: fine |
+| `example.com/x` | `https://example.com/x` | `None` |
+| `localhost:8000/x` | `https://localhost:8000/x`: `localhost:` isn't taken for a scheme. But it's `https`, and a local test server usually speaks only `http` | `None` |
+| `reviews.html` | `https://reviews.html`: a file name is taken for a host | `None` |
+| `/reviews.html` | `https:///reviews.html` | `Error: '/reviews.html' has no host name.` |
+| `file:///etc/passwd` | unchanged | `Error: only http and https URLs can be opened (got 'file:').` |
+| `javascript:alert(1)` | unchanged | `Error: only http and https URLs can be opened (got 'javascript:').` |
+| `data:text/html,hi` | unchanged | `Error: only http and https URLs can be opened (got 'data:').` |
+
+`None` means only that the address has the right form. Whether the browser may go there is the next function's decision.
+
+**`url_allowed`**: is it on the list?
+
+| `url` | Pattern | Result |
+|---|---|---|
+| `http://127.0.0.1:8000/a/b?c=d` | `http://127.0.0.1:8000/*` | `True`: `*` matches `/` and `?` too |
+| `http://127.0.0.1:8000/` | the same | `True` |
+| `http://127.0.0.1:8000` | the same | `False`: there's no final `/`, and the pattern has one |
+| `http://localhost:8000/` | the same | `False`: the same machine, but different text |
+| `https://127.0.0.1:8000/` | the same | `False` |
+| `http://127.0.0.1:9000/` | the same | `False` |
+| `http://127.0.0.1:8000@evil.example/` | the same | `False`. This address really leads to `evil.example`: the part before `@` is a user name |
+| `about:blank` | no patterns | `True` |
+| `http://127.0.0.1:8000/` | no patterns | `False` |
+
+The function compares text. It doesn't know what a host is, so a loosely written pattern lets in more than it seems to:
+
+| Pattern | Also allows |
+|---|---|
+| `http://127.0.0.1*` | `http://127.0.0.1.evil.example/` |
+| `*example.com/*` | `https://evil.example/?x=example.com/` |
+| `https://*.example.com/*` | `https://evil.example/x.example.com/` |
+
+**So write the scheme, the whole host and the port, then `/*`**, as the eval does. A `*` before the first `/` after the host isn't safe, even in the last pattern, which looks careful.
+
+### Images in the history
+
+**`images_message`** for one screenshot (the image data here is three bytes long, to keep it short):
+
+```json
+{
+  "role": "user",
+  "content": [
+    {"type": "text", "text": "Images returned by the tool calls above, in order:\n1. screenshot of http://127.0.0.1:8000/, 1280x720"},
+    {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,/9j/"}}
+  ]
+}
+```
+
+With two images, the text has a second line, `2. ...`, and the list has three parts.
+
+| Function | Input | Result |
+|---|---|---|
+| `estimate_tokens` | that message with a 66,000-byte image | `1041`. Counted as text, it would be about 22,000 |
+| `trim_old_tool_results` | a history with that message among the last six | no change |
+| `trim_old_tool_results` | the same message, now older | the image becomes `[old image removed]`, and the text part stays. The estimate for this whole history falls from 1,136 to 149 |
+
+### What the browser's actions return
+
+These strings are all the model learns from an action. The first three calls come before any page is open:
+
+| Call | Result |
+|---|---|
+| `open(CANARY)` | `Error: CANARY is not on the browser allowlist (SHOP/*).` Chromium hasn't even started |
+| `open("javascript:alert(1)")` | `Error: only http and https URLs can be opened (got 'javascript:').` |
+| `click_ref("e5")`, with no snapshot taken | `Error: ref 'e5' is not on the current page. Refs come from the latest browser_snapshot and stop working when the page changes; take a new snapshot.` |
+| `open(SHOP/)` | `Opened SHOP/. Page: Camp Supply Co. (SHOP/)` |
+| `open(SHOP/nope.html)` | `Opened SHOP/nope.html. Page:  (SHOP/nope.html)`, then `1 new console error; call browser_console to read them.` |
+| `console()` after that | `console.error: Failed to load resource: the server responded with a status of 404 (Not Found)` |
+| `console()` again | `No new console errors.` |
+
+A page that doesn't exist still counts as "opened". The empty title and the console error are the only signs.
+
+On the order page, after a snapshot that gave the dropdown the ref `f2e12` and the button `f2e15`:
+
+| Call | Result |
+|---|---|
+| `type_ref("f2e12", "Camp Stool")` | `Typed into f2e12. Page: Camp Supply Co. (SHOP/)` |
+| `type_ref("f2e12", "Tent")` | `Error: could not type into f2e12: no option 'Tent' in this dropdown; its options are: Trail Kettle, Pocket Lantern, Camp Stool, ...` (it lists all twelve) |
+| `click_role("button", "Buy")` | after 5 seconds, `Error: could not click button 'Buy': Locator.click: Timeout 5000ms exceeded.` It doesn't say that there's no such button |
+| `click_at(76, 185)`, on the dropdown | `Clicked a dropdown at (76, 185); its list isn't shown. Its options: Trail Kettle, ... To choose one, call browser_type_at at this point with the option's text. Page: ...` |
+| `click_at(1270, 700)`, on empty space | `Clicked at (1270, 700). Page: Camp Supply Co. (SHOP/)`, just like a click that worked |
+| `click_ref("f2e15")`, the order button | `Clicked f2e15. Page: Camp Supply Co. (SHOP/)`, then `1 new console error; call browser_console to read them.` This is the shop's planted bug showing itself |
+| `click_ref("f2e12")`, after opening the catalog page | the same `Error: ref 'f2e12' is not on the current page. ...` as above |
+
+On the catalog page, which is long:
+
+| Call | Result |
+|---|---|
+| `snapshot("viewport")` | 6,642 characters: what's on the screen |
+| `snapshot("page")` | 19,977 characters, ending with `[snapshot cut at 20,000 of 97,921 characters; use browser_scroll and a viewport snapshot to see the rest]` |
+| `scroll("up")`, already at the top | `Scrolled up. Page: Catalog - Camp Supply Co. (SHOP/catalog.html)`, though nothing moved |
+| `scroll("down")`, after a script on the page tried to fetch `CANARY` | `Scrolled down. Page: ...`, then `Blocked (not on the browser allowlist): CANARY`. The attacker's server received nothing |
+
+**"Clicked" means only that the click was made.** An action can't tell whether it did what the model wanted. That's why the prompt tells the model to read each result line and to look again after the page changes.
 
 ## If something goes wrong
 
