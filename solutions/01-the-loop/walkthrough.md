@@ -209,7 +209,7 @@ def load_config(env: Mapping[str, str] | None = None, file: Path | None = None) 
     return Config(**values)
 ```
 
-Three layers, each overriding the one before: the defaults in `Config`, then `agent.json` in the current folder if there is one, then `AGENT_*` environment variables (`_coerce` turns `"16384"` into `16384`). With nothing set, you get the defaults: `base_url="http://localhost:1234/v1"`, `model="qwen/qwen3.8-27b"`, `log_dir=Path(".agent/logs")`.
+Three layers, each overriding the one before: the defaults in `Config`, then `agent.json` in the current folder if there is one, then `AGENT_*` environment variables (`_coerce` turns `"16384"` into `16384`). `Config(**values)` passes each setting that was found as a keyword argument, so `{"model": "qwen3:4b"}` becomes `Config(model="qwen3:4b")`; [step 3d](#what--means-kwargs-fnargs-and-configvalues) explains `**`. With nothing set, you get the defaults: `base_url="http://localhost:1234/v1"`, `model="qwen/qwen3.8-27b"`, `log_dir=Path(".agent/logs")`.
 
 **Why:** the defaults match the course's setup, so there's nothing to configure. Switching to another model or server is a setting, not a code change. `frozen=True` means nothing can change the settings halfway through a run. `env` and `file` can be passed in, so the tests check every layer without touching your real environment. This file is lesson 0's, unchanged.
 
@@ -311,8 +311,36 @@ Nothing is read yet. This only builds the registry: `{"read_file": Tool(...)}`.
 - **`read_file` is a closure.** It's defined inside `make_read_file(ws)`, so it remembers `ws` without being passed it. The model sends only `path`; it never has to know, or choose, the project folder.
 - **A registry, not a bare function.** The loop doesn't need to know which tools exist. Lesson 2 adds three more and the loop doesn't change at all.
 - **The description is all the model learns about the tool.** So it says what comes back (numbered lines) and how to read part of a large file. Lesson 0's `smoke` still uses its own simpler schema, with only `path`.
-- **`**kwargs` is accepted and ignored**, so later lessons can add options (`confirm_bash` in lesson 2, `client` and `model` for subagents in lesson 10) without breaking callers.
+- **`**kwargs` is accepted and ignored**, so later lessons can add options (`confirm_bash` in lesson 2, `client` and `model` for subagents in lesson 10) without breaking callers. The next section explains what `**kwargs` means.
 - **`read_only=True`** isn't used yet. Lesson 5's permission policy uses it to let reading tools run without asking you.
+
+#### What `**` means: `**kwargs`, `fn(**args)` and `Config(**values)`
+
+Python's `**` does two opposite jobs, and the lesson 1 code uses both.
+
+- **In a `def`, `**` collects.** `def make_default_tools(ws: Workspace, **kwargs)` accepts `ws` plus *any* keyword arguments (`name=value`), and puts the extras in a dict called `kwargs`. The name is short for "keyword arguments". It's only a convention: `**options` would work the same. The `**` is what does the work.
+- **In a call, `**` spreads.** `f(**d)` takes a dict `d` and passes each key as a keyword argument. So `tool.fn(**{"path": "notes.txt"})` is the same call as `read_file(path="notes.txt")`. That's how step 7 turns the model's JSON into a Python call without knowing which tool it is.
+- **Inside a dict literal, `**` copies another dict in.** `{"model": m, **self.sampling}` is a new dict with `model` plus every key of `self.sampling` (step 5).
+
+In step 5, `kwargs` is also the name of an ordinary variable in `_request`, which holds the request's arguments as a dict. It has no `**` in front where it's built, so it's just a dict. `create(**kwargs)` then spreads it into keyword arguments, using the second job above.
+
+Here is what each form does, run against this folder's code with a three-line `notes.txt`:
+
+| Code | Result | Where it's used |
+|---|---|---|
+| `def probe(ws, **kwargs): return kwargs`, then `probe(ws)` | `{}`: no extras, so an empty dict | |
+| `probe(ws, confirm_bash=print)` | `{'confirm_bash': <built-in function print>}` | |
+| `make_default_tools(ws, confirm_bash=print)` | a registry with just `read_file`: the extra is collected and ignored | lesson 2 passes `confirm_bash` |
+| `make_default_tools(ws, "x")` | `TypeError: make_default_tools() takes 1 positional argument but 2 were given`. `**` only collects keyword arguments | |
+| `tool.fn(**{"path": "notes.txt"})` | `'     1\talpha\n     2\tbeta\n     3\tgamma'` | step 7 |
+| `tool.fn(**{"path": "notes.txt", "offset": 2, "limit": 1})` | `'     2\tbeta'` | step 7 |
+| `tool.fn(**{"path": "notes.txt", "mode": "r"})` | `TypeError: make_read_file.<locals>.read_file() got an unexpected keyword argument 'mode'`. Spreading a key the function doesn't accept fails | step 7's "deliberately naive" |
+| `Config(**{"model": "qwen3:4b"}).model` | `'qwen3:4b'` | step 3a |
+| `Config(**{}) == Config()` | `True`: spreading an empty dict passes nothing, so every default stays | step 3a, with nothing set |
+| `{"model": "m", **{"seed": 42}}` | `{'model': 'm', 'seed': 42}` | step 5, with `AGENT_SEED=42` |
+| `{"model": "m", **{}}` | `{'model': 'm'}` | step 5, this run: `sampling()` is `{}` |
+
+The `mode` row is why lesson 3 changes `dispatch`. The model chooses the argument names, and one that `read_file` doesn't accept ends the run with a traceback.
 
 ### 3e. `RequestLog.for_session(config.log_dir)`: the request log
 
@@ -1081,6 +1109,7 @@ The lesson 1 solution is the smallest loop that works. Each gap is left so that 
 | **tool result** | The `role: "tool"` message the harness sends back, with the call's id. |
 | **registry** | The `ToolRegistry`: tools by name, their schemas, and `dispatch` to run one. |
 | **closure** | A function that remembers variables from where it was defined. `read_file` remembers `ws`. |
+| **`**kwargs` / `**`** | In a `def`, `**kwargs` collects any extra keyword arguments into a dict. In a call, `f(**d)` passes each key of the dict `d` as a keyword argument. See step 3d. |
 | **chat template** | The model's own recipe for turning messages and tools into one prompt text. A Jinja program stored in the model file; `lms log stream -s model --filter input,output` shows its output. |
 | **special token** | A token with a fixed meaning, such as `<\|im_start\|>` (a message starts) or `<\|im_end\|>` (it ends). |
 | **generation prompt** | The `<\|im_start\|>assistant` (and `<think>`) at the end of the prompt, so the model's next words are its reply. |
