@@ -12,7 +12,7 @@ To run this solution without touching your own `agent/` folder, run commands fro
 | `agent/tools/shell.py` | | 76 lines | **new**: the `bash` tool |
 | `agent/tools/registry.py` | 42 lines | 54 lines | **changed**: `truncate`, and `dispatch` applies it to every result |
 | `agent/tools/__init__.py` | 14 lines | 21 lines | **changed**: registers four tools, takes `confirm_bash` |
-| `agent/__main__.py` | 72 lines | 79 lines | **changed**: asks you before every `bash` command |
+| `agent/__main__.py` | 79 lines | 86 lines | **changed**: asks you before every `bash` command |
 | `agent/loop.py`, `messages.py`, `log.py`, `workspace.py`, `config.py`, `client.py`, `__init__.py` | | | unchanged |
 
 **The loop didn't change at all.** Lesson 1's `Agent` gets three new tools without a single edit, because it only ever talks to the `ToolRegistry`. That's the payoff of the registry design from lesson 1.

@@ -11,7 +11,7 @@ To run this solution without touching your own `agent/` folder, run commands fro
 | `agent/__init__.py` | 1 line | 1 line | unchanged |
 | `agent/config.py` | 67 lines | 67 lines | unchanged |
 | `agent/client.py` | 61 lines | 61 lines | unchanged |
-| `agent/__main__.py` | 37 lines | 72 lines | **changed**: adds the `ask` and `log` commands |
+| `agent/__main__.py` | 45 lines | 79 lines | **changed**: adds the `ask` and `log` commands |
 | `agent/loop.py` | | 64 lines | **new**: the agent loop |
 | `agent/messages.py` | | 29 lines | **new**: turning replies into history entries; adding up token counts |
 | `agent/tools/registry.py` | | 42 lines | **new**: what a tool is, and running one by name |
@@ -90,7 +90,7 @@ def run(self, user_message: str) -> TurnResult:
 | `_request` | builds the request, calls `client.chat.completions.create`, logs it | error handling (3), streaming (7), compacting the history when it's too long (8) |
 | `_run_tool_call` | `self.tools.dispatch(name, arguments)` | the repeated-call guard (3), the permission check and approval prompt (5) |
 
-**Fields that aren't used yet:** `TurnResult.error` is always `None`, and `stop_reason` is always `"done"`. Lesson 3 adds `"max_turns"` and `"error"`. The `system` argument to `Agent` is accepted but nothing passes it; lesson 6 builds the system prompt. They're in the shape now so later lessons can fill them in without changing every caller and test.
+**Fields that aren't used yet:** `TurnResult.error` is always `None`, and `stop_reason` is always `"done"`. Lesson 3 adds `"max_turns"`, `"error"` and `"truncated"`. The `system` argument to `Agent` is accepted but nothing passes it; lesson 6 builds the system prompt. They're in the shape now so later lessons can fill them in without changing every caller and test.
 
 ### `agent/messages.py` (new): what goes into the history
 

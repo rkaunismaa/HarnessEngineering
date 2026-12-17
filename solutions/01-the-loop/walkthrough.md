@@ -958,7 +958,7 @@ TurnResult(final_text="The second line of notes.txt is: **beta**",
 
 - **The stop condition is "no tool calls", not `finish_reason == "stop"`.** A reply with tool calls always needs its tools run, whatever else it says. Checking the calls is the simplest rule that's always right.
 - **`message.content or ""`**, because a final reply's content can be `None` on some servers. `final_text` is always a string.
-- **Fields that aren't used yet:** `stop_reason` is always `"done"` and `error` always `None`. Lesson 3 adds `"max_turns"` and `"error"`. They exist now so later lessons can fill them in without changing every caller and test.
+- **Fields that aren't used yet:** `stop_reason` is always `"done"` and `error` always `None`. Lesson 3 adds `"max_turns"`, `"error"` and `"truncated"`. They exist now so later lessons can fill them in without changing every caller and test.
 
 ## Step 10. The answer is printed and the program ends
 
